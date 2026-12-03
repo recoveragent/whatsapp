@@ -310,7 +310,7 @@ export function compareCondition(args: {
   configValue?: string;
   valueTo?: string;
   type?: ConditionFieldType;
-  /** Product names support partial text; identifiers and tags stay exact. */
+  /** Product names and SKUs support partial text; IDs and tags stay exact. */
   listMatch?: 'exact' | 'substring';
 }): boolean {
   const { operator, subjectValue: raw, configValue = '', valueTo, type } = args;

@@ -195,6 +195,43 @@ describe('condition execution', () => {
     }
   );
 
+  it('matches partial SKU text, case-insensitively', async () => {
+    const { db } = mockDb();
+    const evaluator = createConditionEvaluator(db, {
+      ...run,
+      vars: {
+        ...run.vars,
+        shopify_condition_data: {
+          resource_type: 'order',
+          skus: ['Babylive-a4-3'],
+        },
+      },
+    } as unknown as FlowRunRow);
+    const cases: Array<[Partial<ConditionPredicate>, boolean]> = [
+      [{ operator: 'contains', value: 'babylive' }, true],
+      [{ operator: 'contains', value: 'BABYLIVE-A4' }, true],
+      [{ operator: 'contains', value: 'cl1' }, false],
+      [{ operator: 'not_contains', value: 'babylive' }, false],
+      [{ operator: 'contains_any', value: 'cl1-a4-1, babylive' }, true],
+      [{ operator: 'contains_any', value: 'cl1-a4-1, cl1-a3-1' }, false],
+      [{ operator: 'equals', value: 'babylive' }, false],
+      [{ operator: 'equals', value: 'babylive-a4-3' }, true],
+    ];
+    for (const [patch, expected] of cases) {
+      expect(
+        await evaluator.group(
+          group([
+            predicate({
+              subject: 'shopify_order',
+              subject_key: 'skus',
+              ...patch,
+            }),
+          ])
+        )
+      ).toBe(expected);
+    }
+  });
+
   it('looks up collections for the triggering products once per node', async () => {
     const { db } = mockDb();
     vi.mocked(fetchProductCollectionMembership).mockResolvedValue(

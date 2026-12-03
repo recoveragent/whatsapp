@@ -246,9 +246,12 @@ export function createConditionEvaluator(db: SupabaseClient, run: FlowRunRow) {
             configValue: cfg.value,
             valueTo: cfg.value_to,
             type,
+            // Names and SKUs match partial text ("babylive" finds
+            // "Babylive-a4-3"); IDs and tags stay exact.
             listMatch:
               isShopifySubject(cfg.subject) &&
-              cfg.subject_key === 'product_names'
+              (cfg.subject_key === 'product_names' ||
+                cfg.subject_key === 'skus')
                 ? 'substring'
                 : 'exact',
           });
