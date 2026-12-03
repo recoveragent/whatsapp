@@ -112,6 +112,10 @@ export const SHOPIFY_CONDITION_FIELDS: ConditionField[] = [
       'not_contains',
       'equals',
       'not_equals',
+      'starts_with',
+      'ends_with',
+      'in',
+      'not_in',
       'contains_any',
       'contains_all',
       'present',
@@ -335,6 +339,8 @@ export function compareCondition(args: {
           )
         : lower === expected;
   const values = conditionList(configValue).map((v) => v.toLowerCase());
+  // List subjects (e.g. product names) compare each entry, not the joined text.
+  const itemText = (item: unknown) => String(item).trim().toLowerCase();
   const includes = (v: string) =>
     Array.isArray(raw)
       ? raw.some((item) =>
@@ -361,13 +367,21 @@ export function compareCondition(args: {
     case 'not_contains':
       return !includes(expected);
     case 'starts_with':
-      return lower.startsWith(expected);
+      return Array.isArray(raw)
+        ? raw.some((item) => itemText(item).startsWith(expected))
+        : lower.startsWith(expected);
     case 'ends_with':
-      return lower.endsWith(expected);
+      return Array.isArray(raw)
+        ? raw.some((item) => itemText(item).endsWith(expected))
+        : lower.endsWith(expected);
     case 'in':
-      return values.includes(lower);
+      return Array.isArray(raw)
+        ? raw.some((item) => values.includes(itemText(item)))
+        : values.includes(lower);
     case 'not_in':
-      return !values.includes(lower);
+      return Array.isArray(raw)
+        ? !raw.some((item) => values.includes(itemText(item)))
+        : !values.includes(lower);
     case 'contains_any':
       return values.length > 0 && values.some(includes);
     case 'contains_all':

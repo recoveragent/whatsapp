@@ -305,7 +305,9 @@ function PredicateFields({
         : field
           ? operatorsForConditionField(field)
           : CONDITION_OPERATORS;
-  const multiValue = ['contains_any', 'contains_all'].includes(operator);
+  const multiValue = ['contains_any', 'contains_all', 'in', 'not_in'].includes(
+    operator
+  );
   const subjectChoices: Choice[] = [
     { value: 'var', label: 'Captured / custom variable' },
     { value: 'tag', label: 'Contact tag' },

@@ -14,7 +14,7 @@ import {
   contextFromFulfillment,
 } from '@/lib/shopify/extract-context';
 import { validateFlowForActivation } from './validate';
-import type { ConditionPredicate } from './types';
+import type { ConditionOperator, ConditionPredicate } from './types';
 
 const rule = (patch: Partial<ConditionPredicate> = {}): ConditionPredicate => ({
   subject: 'shopify_order',
@@ -302,6 +302,27 @@ describe('Shopify condition data', () => {
         Date.parse('2026-10-14T00:00:00Z')
       )
     ).toBe(24);
+  });
+
+  it('applies starts with, ends with and one-of to each product name', () => {
+    const names = ['Personalized Baby Birth Frame', 'Bib Set'];
+    const check = (operator: ConditionOperator, configValue: string) =>
+      compareCondition({
+        operator,
+        subjectValue: names,
+        configValue,
+        type: 'list',
+        listMatch: 'substring',
+      });
+    expect(check('starts_with', 'personalized baby')).toBe(true);
+    expect(check('starts_with', 'bib')).toBe(true);
+    expect(check('starts_with', 'baby')).toBe(false);
+    expect(check('ends_with', 'birth frame')).toBe(true);
+    expect(check('ends_with', 'romper')).toBe(false);
+    expect(check('in', 'Bib Set, Romper')).toBe(true);
+    expect(check('in', 'Bib')).toBe(false);
+    expect(check('not_in', 'Romper')).toBe(true);
+    expect(check('not_in', 'bib set')).toBe(false);
   });
 
   it('matches product names ignoring case and counts by name or collection', () => {
