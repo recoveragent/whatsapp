@@ -233,7 +233,7 @@ export function TemplatePicker({
           'border-border bg-popover',
           selected
             ? 'flex h-[min(90dvh,760px)] max-h-[760px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,1000px)]'
-            : 'sm:max-w-lg'
+            : 'grid-cols-[minmax(0,1fr)] sm:max-w-lg'
         )}
       >
         <DialogHeader
@@ -251,7 +251,7 @@ export function TemplatePicker({
         </DialogHeader>
 
         {!selected ? (
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div className="relative">
               <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 h-4 w-4" />
               <Input
@@ -263,7 +263,7 @@ export function TemplatePicker({
                 className="pl-9"
               />
             </div>
-            <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+            <div className="max-h-[60vh] space-y-2 overflow-x-hidden overflow-y-auto">
               {loading ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="text-primary h-5 w-5 animate-spin" />
@@ -290,12 +290,12 @@ export function TemplatePicker({
                     key={t.id}
                     type="button"
                     onClick={() => pickTemplate(t)}
-                    className="border-border bg-background/50 hover:border-primary/40 hover:bg-popover w-full rounded-md border p-3 text-left transition-colors"
+                    className="border-border bg-background/50 hover:border-primary/40 hover:bg-popover w-full min-w-0 rounded-md border p-3 text-left transition-colors"
                   >
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-popover-foreground truncate text-sm font-medium">
+                          <p className="text-popover-foreground min-w-0 truncate text-sm font-medium">
                             {t.name}
                           </p>
                           <Badge className="border-primary/30 bg-primary/20 text-primary border text-[10px]">
@@ -307,7 +307,7 @@ export function TemplatePicker({
                             </span>
                           )}
                         </div>
-                        <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">
+                        <p className="text-muted-foreground mt-1 line-clamp-2 text-xs [overflow-wrap:anywhere]">
                           {t.body_text}
                         </p>
                       </div>
