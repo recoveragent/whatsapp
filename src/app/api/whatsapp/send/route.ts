@@ -287,13 +287,34 @@ export async function POST(request: Request) {
       );
     }
 
-    // Fetch and decrypt WhatsApp config
-    const { data: config, error: configError } = await supabase
+    // Fetch and decrypt WhatsApp config. Conversations created before
+    // multi-number support (or by paths that don't stamp a number) have
+    // a NULL whatsapp_config_id; `.eq('id', null)` matches nothing, so
+    // fall back to the account's config when there is exactly one, and
+    // backfill the link so later sends take the scoped path.
+    const linkedConfigId = conversation.whatsapp_config_id as string | null;
+    let configQuery = supabase
       .from('whatsapp_config')
       .select('*')
-      .eq('account_id', accountId)
-      .eq('id', conversation.whatsapp_config_id)
-      .single();
+      .eq('account_id', accountId);
+    if (linkedConfigId) configQuery = configQuery.eq('id', linkedConfigId);
+    const { data: config, error: configError } = await configQuery.single();
+
+    if (!linkedConfigId && config) {
+      void supabase
+        .from('conversations')
+        .update({ whatsapp_config_id: config.id })
+        .eq('id', conversation.id)
+        .is('whatsapp_config_id', null)
+        .then(({ error }) => {
+          if (error) {
+            console.warn(
+              '[whatsapp/send] whatsapp_config_id backfill failed:',
+              error.message
+            );
+          }
+        });
+    }
 
     if (configError || !config) {
       return NextResponse.json(
