@@ -116,7 +116,6 @@ export function ConversationList({
   const OTHER_FILTERS: { label: string; value: InboxFilter }[] = useMemo(
     () => [
       { label: 'Followup', value: 'followup' },
-      { label: t('filterPending'), value: 'pending' },
       { label: t('filterUnread'), value: 'unread' },
       { label: t('filterAll'), value: 'all' },
     ],
