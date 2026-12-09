@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { TriangleAlert } from 'lucide-react';
+import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
 import { createClient } from '@/lib/supabase/client';
@@ -30,6 +30,7 @@ function DeliveryNotifications({ accountId, userId }: { accountId: string; userI
   const [count, setCount] = useState(0);
   const [error, setError] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const dismissedPaymentIds = useRef<Set<string> | null>(null);
   const paymentStorageKey = `payment-alert-dismissed-${accountId}-${userId}`;
   const getDismissedPaymentIds = useCallback(() => {
@@ -107,10 +108,25 @@ function DeliveryNotifications({ accountId, userId }: { accountId: string; userI
               alert.type === 'message_failed' ||
               alert.type === 'whatsapp_disconnected'
             ) {
-              toast.error(alert.type === 'whatsapp_disconnected' ? alert.title : describeAlertGroup(alertCode(alert) ?? 'other', [alert]).title, {
+              const title = alert.type === 'whatsapp_disconnected' ? alert.title : describeAlertGroup(alertCode(alert) ?? 'other', [alert]).title;
+              toast.custom((id) => (
+                <button
+                  type="button"
+                  onClick={() => { toast.dismiss(id); setAlertsOpen(true); void load(); }}
+                  className="bg-popover text-popover-foreground hover:bg-muted flex w-[356px] max-w-[calc(100vw-2rem)] cursor-pointer items-start gap-2.5 rounded-lg border p-4 text-left shadow-lg transition-colors"
+                >
+                  <CircleAlert className="text-destructive mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium break-words">{title}</span>
+                    <span className="text-muted-foreground mt-0.5 block text-xs">Click to review affected messages in delivery alerts.</span>
+                  </span>
+                </button>
+              ), {
                 id: `delivery-${accountId}-${alertCode(alert) ?? alert.type}`,
-                description: 'Open delivery alerts to review affected messages.',
+                position: 'bottom-right',
                 duration: 10000,
+                // The card draws its own surface; drop the Toaster's default one.
+                style: { background: 'transparent', border: 'none', boxShadow: 'none' },
               });
             }
           }
@@ -166,7 +182,7 @@ function DeliveryNotifications({ accountId, userId }: { accountId: string; userI
         <Link href="/notifications?code=131042" onClick={() => changePaymentOpen(false)} className="rounded-md border p-3 text-center text-sm font-medium">View affected messages</Link>
       </DialogContent>
     </Dialog>
-    <Popover>
+    <Popover open={alertsOpen} onOpenChange={setAlertsOpen}>
       <PopoverTrigger
         aria-label={`Delivery alerts${count ? `, ${plural(count, 'unread alert')} in ${plural(groups.length, 'group')}` : ''}`}
         title={count ? `${plural(count, 'unread alert')} in ${plural(groups.length, 'group')}` : 'Delivery alerts'}
