@@ -7,6 +7,7 @@ import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useInboxNavCounts } from "@/hooks/use-total-unread";
+import { useChannelNavCounts } from "@/hooks/use-channel-nav-counts";
 import { BRAND_ICON_PATH, BRAND_NAME } from "@/components/brand/brand-logo";
 import {
   Bot,
@@ -102,6 +103,9 @@ export function Sidebar({
       ? pathname === "/settings" && searchParams.get("tab") === "templates"
       : pathname.startsWith("/admin/templates");
   const { unread: totalUnread, openContacts: openInboxCount } = useInboxNavCounts();
+  const showWebsite = !!accountId && isAiAgentsEnabled && widgetAccountId === accountId;
+  const showInstagram = !!accountId && isInstagramEnabled;
+  const channelCounts = useChannelNavCounts({ instagram: showInstagram, website: showWebsite });
 
   useEffect(() => {
     onClose?.();
@@ -203,8 +207,9 @@ export function Sidebar({
                 items={filterWorkspace(workspaceItems)}
                 pathname={pathname}
                 channel={searchParams.get("channel")}
-                showWebsite={!!accountId && isAiAgentsEnabled && widgetAccountId === accountId}
-                showInstagram={!!accountId && isInstagramEnabled}
+                showWebsite={showWebsite}
+                showInstagram={showInstagram}
+                channelCounts={channelCounts}
                 onNavigate={onClose}
                 totalUnread={totalUnread}
                 openInboxCount={openInboxCount}
@@ -323,6 +328,7 @@ function NavSection({
   channel,
   showWebsite = false,
   showInstagram = false,
+  channelCounts = { instagram: 0, website: 0 },
   onNavigate,
   t,
 }: {
@@ -335,6 +341,7 @@ function NavSection({
   channel?: string | null;
   showWebsite?: boolean;
   showInstagram?: boolean;
+  channelCounts?: { instagram: number; website: number };
   onNavigate?: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
@@ -371,15 +378,20 @@ function NavSection({
             {isInbox && isActive && (
               <li><ul className={cn("ml-6 mt-1 space-y-0.5 border-l border-sidebar-border pl-3", collapsed && "lg:ml-0 lg:border-0 lg:pl-0")}>
                 {[
-                  { label: "WhatsApp", href: "/inbox", selected: !(showInstagram && channel === "instagram") && !(showWebsite && channel === "website") },
-                  ...(showInstagram ? [{ label: "Instagram", href: "/inbox?channel=instagram", selected: channel === "instagram" }] : []),
-                  ...(showWebsite ? [{ label: "Website chats", href: "/inbox?channel=website", selected: channel === "website" }] : []),
+                  { label: "WhatsApp", href: "/inbox", count: openInboxCount, countLabel: t("openContacts", { count: openInboxCount }), selected: !(showInstagram && channel === "instagram") && !(showWebsite && channel === "website") },
+                  ...(showInstagram ? [{ label: "Instagram", href: "/inbox?channel=instagram", count: channelCounts.instagram, countLabel: `${channelCounts.instagram} awaiting reply`, selected: channel === "instagram" }] : []),
+                  ...(showWebsite ? [{ label: "Website chats", href: "/inbox?channel=website", count: channelCounts.website, countLabel: `${channelCounts.website} active in the last 24 hours`, selected: channel === "website" }] : []),
                 ].map((entry) => (
                   <li key={entry.href}>
-                    <Link href={entry.href} onClick={onNavigate} title={collapsed ? entry.label : undefined} aria-current={entry.selected ? "page" : undefined}
-                      className={cn("block rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-sidebar-accent/60", entry.selected && "bg-sidebar-accent font-medium text-sidebar-foreground", collapsed && "lg:px-0 lg:text-center")}>
-                      <span className={cn(collapsed && "lg:hidden")}>{entry.label}</span>
+                    <Link href={entry.href} onClick={onNavigate} title={collapsed ? (entry.count > 0 ? `${entry.label} · ${entry.countLabel}` : entry.label) : entry.count > 0 ? entry.countLabel : undefined} aria-current={entry.selected ? "page" : undefined}
+                      className={cn("flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-sidebar-accent/60", entry.selected && "bg-sidebar-accent font-medium text-sidebar-foreground", collapsed && "lg:justify-center lg:px-0")}>
+                      <span className={cn("flex-1 truncate", collapsed && "lg:hidden")}>{entry.label}</span>
                       {collapsed && <span className="hidden lg:inline">{entry.label === "Website chats" ? "W" : entry.label.slice(0, 2)}</span>}
+                      {entry.count > 0 && (
+                        <span aria-label={entry.countLabel} className={cn("inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary/15 px-1 text-[10px] font-semibold text-primary tabular-nums", collapsed && "lg:hidden")}>
+                          {entry.count}
+                        </span>
+                      )}
                     </Link>
                   </li>
                 ))}
