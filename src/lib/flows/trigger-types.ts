@@ -8,6 +8,7 @@ import {
   SHOPIFY_CHECKOUT_ABANDONMENT_DELAY_MAX,
   SHOPIFY_CHECKOUT_ABANDONMENT_DELAY_MIN,
 } from '@/lib/shopify/abandoned-checkout-constants'
+import { buttonRoutesFromConfig } from './template-response-trigger'
 
 /**
  * Flow trigger types — parity with automations where applicable.
@@ -356,7 +357,10 @@ export function collectFlowStartNodeKeys(args: {
   const keys: string[] = []
   const entry = args.entry_node_id?.trim()
   if (entry) keys.push(entry)
-  for (const next of Object.values(shipmentRoutesFromConfig(args.trigger_config))) {
+  for (const next of [
+    ...Object.values(shipmentRoutesFromConfig(args.trigger_config)),
+    ...Object.values(buttonRoutesFromConfig(args.trigger_config)),
+  ]) {
     if (!keys.includes(next)) keys.push(next)
   }
   return keys

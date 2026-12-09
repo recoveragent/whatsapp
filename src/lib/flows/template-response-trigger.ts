@@ -94,3 +94,48 @@ export function summarizeTemplateResponseTrigger(
   const which = cfg.buttons.length > 0 ? cfg.buttons.join(', ') : 'any button'
   return `${cfg.template_name} · ${which}`
 }
+
+// ============================================================
+// Per-button branches: each selected button gets its own output on the
+// trigger node, stored as `button_routes: { [button label]: node_key }`.
+// Mirrors `shipment_routes` on Shopify fulfillment triggers.
+// ============================================================
+
+const BUTTON_HANDLE_PREFIX = 'button:'
+
+export function buttonHandleId(label: string): string {
+  return `${BUTTON_HANDLE_PREFIX}${label}`
+}
+
+export function buttonLabelFromHandle(handle: string): string | null {
+  if (!handle.startsWith(BUTTON_HANDLE_PREFIX)) return null
+  const label = handle.slice(BUTTON_HANDLE_PREFIX.length).trim()
+  return label || null
+}
+
+export function buttonRoutesFromConfig(
+  config: Record<string, unknown> | null | undefined,
+): Record<string, string> {
+  const raw = config?.button_routes
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, string> = {}
+  for (const [label, next] of Object.entries(raw as Record<string, unknown>)) {
+    if (!label.trim() || typeof next !== 'string' || !next.trim()) continue
+    out[label.trim()] = next.trim()
+  }
+  return out
+}
+
+/** Node a template-button tap starts at: its button's branch, else the entry node. */
+export function resolveTemplateResponseStartKey(args: {
+  entry_node_id: string | null
+  trigger_config: Record<string, unknown> | null | undefined
+  reply_id: string
+  reply_title: string
+}): string | null {
+  const tapped = [args.reply_title, args.reply_id].map(norm).filter(Boolean)
+  for (const [label, next] of Object.entries(buttonRoutesFromConfig(args.trigger_config))) {
+    if (tapped.includes(norm(label))) return next
+  }
+  return args.entry_node_id?.trim() || null
+}

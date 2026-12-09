@@ -6,6 +6,10 @@ import {
   variableFallbacks,
   withoutVariableFallbacks,
 } from './variable-fallback';
+import {
+  buttonRoutesFromConfig,
+  parseTemplateResponseConfig,
+} from "./template-response-trigger";
 import { CHECKOUT_RECOVERY_BRANCHES, checkoutRecoveryConfigErrors } from './checkout-recovery-config';
 /**
  * Save-time validation for flows.
@@ -244,6 +248,36 @@ export function validateFlowForActivation(
           scope: "trigger",
           field: `trigger_config.shipment_routes.${status}`,
           message: `${label} is connected to a missing node "${next}".`,
+        });
+      }
+    }
+  }
+
+  if (flow.trigger_type === "template_response") {
+    const buttons = parseTemplateResponseConfig(flow.trigger_config).buttons;
+    const routes = buttonRoutesFromConfig(flow.trigger_config);
+    for (const label of buttons) {
+      const next = routes[label];
+      if (!next) {
+        if (
+          buttons.length === 1 &&
+          flow.entry_node_id &&
+          keys.has(flow.entry_node_id)
+        ) {
+          continue;
+        }
+        issues.push({
+          severity: "error",
+          scope: "trigger",
+          field: `trigger_config.button_routes.${label}`,
+          message: `Connect a node for the "${label}" button.`,
+        });
+      } else if (!keys.has(next)) {
+        issues.push({
+          severity: "error",
+          scope: "trigger",
+          field: `trigger_config.button_routes.${label}`,
+          message: `The "${label}" button is connected to a missing node "${next}".`,
         });
       }
     }

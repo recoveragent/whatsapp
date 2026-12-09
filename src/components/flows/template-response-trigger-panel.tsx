@@ -14,7 +14,10 @@ import {
 } from "@/components/ui/select";
 import { useApprovedTemplates } from "@/components/shared/send-template-fields";
 import { quickReplyButtonsFromTemplate } from "@/lib/flows/template-buttons";
-import { parseTemplateResponseConfig } from "@/lib/flows/template-response-trigger";
+import {
+  buttonRoutesFromConfig,
+  parseTemplateResponseConfig,
+} from "@/lib/flows/template-response-trigger";
 
 interface TemplateOption {
   name: string;
@@ -60,15 +63,14 @@ export function TemplateResponseTriggerPanel({
     ...cfg.buttons.filter((b) => !selected?.buttons.includes(b)),
   ];
 
-  function update(next: Partial<typeof cfg>) {
-    onChange({ ...config, ...cfg, ...next });
-  }
-
   function toggleButton(label: string, on: boolean) {
     const buttons = on
       ? [...cfg.buttons, label]
       : cfg.buttons.filter((b) => b !== label);
-    update({ buttons });
+    // An unticked button loses its branch on the canvas.
+    const routes = { ...buttonRoutesFromConfig(config) };
+    if (!on) delete routes[label];
+    onChange({ ...config, ...cfg, buttons, button_routes: routes });
   }
 
   return (
@@ -96,10 +98,12 @@ export function TemplateResponseTriggerPanel({
           value={cfg.template_name || undefined}
           onValueChange={(name) => {
             const opt = options.find((o) => o.name === name);
-            update({
+            onChange({
+              ...config,
               template_name: String(name ?? ""),
               template_language: opt?.language,
               buttons: [],
+              button_routes: {},
             });
           }}
         >
@@ -157,7 +161,7 @@ export function TemplateResponseTriggerPanel({
           <p className="mt-1 text-[10px] text-muted-foreground">
             {cfg.buttons.length === 0
               ? "No button selected — any quick-reply button on this template starts the flow."
-              : "Only the selected buttons start this flow."}{" "}
+              : "Only the selected buttons start this flow. Each one gets its own output on the trigger — connect it to that button's reply."}{" "}
             Works wherever the template was sent from: broadcasts, automations,
             flows or the inbox. Takes priority over keyword flows with the same
             text.

@@ -55,7 +55,9 @@ import { FlowWebhookTriggerPanel } from "./webhook-trigger-panel";
 import { FlowGoogleSheetTriggerPanel } from "./google-sheet-trigger-panel";
 import { TemplateResponseTriggerPanel } from "./template-response-trigger-panel";
 import {
+  buttonHandleId,
   defaultTemplateResponseTriggerConfig,
+  parseTemplateResponseConfig,
   summarizeTemplateResponseTrigger,
 } from "@/lib/flows/template-response-trigger";
 import { IssueLine } from "./validation-panel";
@@ -74,6 +76,12 @@ export function triggerOutgoingSlots(
   triggerType: FlowTriggerType,
   config: Record<string, unknown>,
 ): Array<{ id: string; label: string }> {
+  if (triggerType === "template_response") {
+    const buttons = parseTemplateResponseConfig(config).buttons;
+    if (buttons.length > 0) {
+      return buttons.map((label) => ({ id: buttonHandleId(label), label }));
+    }
+  }
   if (isShopifyFulfillmentFlowTrigger(triggerType)) {
     const selected = selectedShipmentStatuses(config);
     if (selected.length > 0) {
