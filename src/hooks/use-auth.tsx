@@ -59,6 +59,8 @@ interface AccountSummary {
   ecommerce_platform: EcommercePlatform | null;
   /** Super-admin gate — AI Agents UI and APIs when true. */
   ai_agents_enabled: boolean;
+  /** Super-admin gate — Instagram inbox channel and settings when true. */
+  instagram_enabled: boolean;
 }
 
 /**
@@ -142,6 +144,8 @@ interface AuthContextValue {
   isEcommerceBrand: boolean;
   /** True when super admin has enabled AI Agents for this brand. */
   isAiAgentsEnabled: boolean;
+  /** True when super admin has enabled Instagram for this brand. */
+  isInstagramEnabled: boolean;
   /** True when this brand uses Shopify. */
   isShopifyBrand: boolean;
   /** True when this brand uses WooCommerce. */
@@ -321,6 +325,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 brand_category: acting.brand_category,
                 ecommerce_platform: acting.ecommerce_platform,
                 ai_agents_enabled: acting.ai_agents_enabled,
+                instagram_enabled: acting.instagram_enabled,
               };
               role = SUPER_ADMIN_ACTING_ROLE;
               resolvedAccountId = acting.id;
@@ -343,6 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               brand_category: account.brand_category,
               ecommerce_platform: account.ecommerce_platform,
               ai_agents_enabled: account.ai_agents_enabled,
+              instagram_enabled: account.instagram_enabled,
             };
           }
         } else {
@@ -514,6 +520,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLeadGenBrand: isLeadGenBrand(brandCategory),
       isEcommerceBrand: isEcommerceBrand(brandCategory),
       isAiAgentsEnabled: account?.ai_agents_enabled === true,
+      isInstagramEnabled: account?.instagram_enabled === true,
       isShopifyBrand: ecommercePlatform === 'shopify',
       isWooCommerceBrand: ecommercePlatform === 'woocommerce',
       isOwner: role === "owner",
@@ -530,6 +537,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     account?.brand_category,
     account?.ecommerce_platform,
     account?.ai_agents_enabled,
+    account?.instagram_enabled,
   ]);
 
   // Signed out is not a broken account — the shell redirects to /login
@@ -597,6 +605,7 @@ export function useAuth(): AuthContextValue {
       isLeadGenBrand: true,
       isEcommerceBrand: false,
       isAiAgentsEnabled: false,
+      isInstagramEnabled: false,
       isShopifyBrand: false,
       isWooCommerceBrand: false,
       // Outside the provider there is nothing to resolve yet — 'loading'

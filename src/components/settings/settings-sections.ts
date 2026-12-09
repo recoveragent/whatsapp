@@ -124,12 +124,21 @@ export function resolveSection(raw: string | null): SettingsSection {
   return DEFAULT_SECTION;
 }
 
+/** Super-admin feature gates that hide whole settings sections. */
+export interface SettingsFeatureFlags {
+  aiAgentsEnabled: boolean;
+  instagramEnabled: boolean;
+}
+
 /** Workspace sections visible for the active brand category. */
 export function isSettingsSectionVisible(
   section: SettingsSection,
   category: BrandCategory,
   ecommercePlatform: EcommercePlatform | null = DEFAULT_ECOMMERCE_PLATFORM,
+  flags?: SettingsFeatureFlags,
 ): boolean {
+  if (section === 'instagram') return flags?.instagramEnabled === true;
+  if (section === 'website_widget') return flags?.aiAgentsEnabled === true;
   if (section === 'deals' || section === 'google_sheets' || section === 'cadences') {
     return isLeadGenBrand(category);
   }
@@ -146,6 +155,7 @@ export function filterSettingsSections(
   sections: readonly SettingsSection[],
   category: BrandCategory,
   ecommercePlatform: EcommercePlatform | null = DEFAULT_ECOMMERCE_PLATFORM,
+  flags?: SettingsFeatureFlags,
 ): SettingsSection[] {
-  return sections.filter((s) => isSettingsSectionVisible(s, category, ecommercePlatform));
+  return sections.filter((s) => isSettingsSectionVisible(s, category, ecommercePlatform, flags));
 }

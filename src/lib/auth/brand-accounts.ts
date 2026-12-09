@@ -14,10 +14,16 @@ import {
 } from '@/lib/ecommerce/platform';
 
 export const BRAND_LIST_COLUMNS =
+  'id, name, owner_user_id, created_at, brand_category, ecommerce_platform, ai_agents_enabled, instagram_enabled';
+
+const BRAND_LIST_COLUMNS_NO_INSTAGRAM =
   'id, name, owner_user_id, created_at, brand_category, ecommerce_platform, ai_agents_enabled';
 
 export const AI_AGENTS_MIGRATION_HINT =
   'Run supabase/migrations/102_ai_agents_enabled.sql in the Supabase SQL editor.';
+
+export const INSTAGRAM_MIGRATION_HINT =
+  'Run supabase/migrations/20261209120000_instagram_enabled.sql in the Supabase SQL editor.';
 
 export interface BrandListRow {
   id: string;
@@ -27,6 +33,7 @@ export interface BrandListRow {
   brand_category: BrandCategory;
   ecommerce_platform: EcommercePlatform | null;
   ai_agents_enabled: boolean;
+  instagram_enabled: boolean;
 }
 
 export function isMissingColumnError(
@@ -77,6 +84,16 @@ export async function listOrganizationBrands(
       .eq('organization_id', organizationId).order('name');
   }
 
+  if (isMissingColumnError(withCategory.error, 'instagram_enabled')) {
+    // instagram_enabled not migrated yet — keep the other columns.
+    withCategory = (await supabase
+      .from('accounts')
+      .select(BRAND_LIST_COLUMNS_NO_INSTAGRAM)
+      .eq('organization_id', organizationId)
+      .is('parent_brand_id', null)
+      .order('name')) as typeof withCategory;
+  }
+
   if (!withCategory.error) {
     const brands = (withCategory.data ?? []).map((row) => ({
       ...row,
@@ -89,6 +106,7 @@ export async function listOrganizationBrands(
           ? DEFAULT_ECOMMERCE_PLATFORM
           : null,
       ai_agents_enabled: row.ai_agents_enabled === true,
+      instagram_enabled: (row as { instagram_enabled?: unknown }).instagram_enabled === true,
     }));
     return { brands, categoryColumnMissing: false };
   }
@@ -120,6 +138,7 @@ export async function listOrganizationBrands(
     brand_category: DEFAULT_BRAND_CATEGORY,
     ecommerce_platform: null,
     ai_agents_enabled: false,
+    instagram_enabled: false,
   }));
 
   return { brands, categoryColumnMissing: true };
@@ -132,6 +151,7 @@ export interface AccountWithCategory {
   brand_category: BrandCategory;
   ecommerce_platform: EcommercePlatform | null;
   ai_agents_enabled: boolean;
+  instagram_enabled: boolean;
 }
 
 /** Fetch one account; falls back when optional columns are not migrated yet. */
@@ -139,13 +159,22 @@ export async function fetchAccountWithCategory(
   supabase: SupabaseClient,
   accountId: string,
 ): Promise<AccountWithCategory | null> {
-  const withCategory = await supabase
+  const baseColumns =
+    'id, name, default_currency, brand_category, ecommerce_platform, ai_agents_enabled';
+  let withCategory = await supabase
     .from('accounts')
-    .select(
-      'id, name, default_currency, brand_category, ecommerce_platform, ai_agents_enabled',
-    )
+    .select(`${baseColumns}, instagram_enabled`)
     .eq('id', accountId)
     .maybeSingle();
+
+  if (isMissingColumnError(withCategory.error, 'instagram_enabled')) {
+    // instagram_enabled not migrated yet — keep the other columns.
+    withCategory = (await supabase
+      .from('accounts')
+      .select(baseColumns)
+      .eq('id', accountId)
+      .maybeSingle()) as typeof withCategory;
+  }
 
   if (!withCategory.error && withCategory.data) {
     const category = isBrandCategory(withCategory.data.brand_category)
@@ -162,6 +191,8 @@ export async function fetchAccountWithCategory(
           ? DEFAULT_ECOMMERCE_PLATFORM
           : null,
       ai_agents_enabled: withCategory.data.ai_agents_enabled === true,
+      instagram_enabled:
+        (withCategory.data as { instagram_enabled?: unknown }).instagram_enabled === true,
     };
   }
 
@@ -186,6 +217,7 @@ export async function fetchAccountWithCategory(
     brand_category: DEFAULT_BRAND_CATEGORY,
     ecommerce_platform: null,
     ai_agents_enabled: false,
+    instagram_enabled: false,
   };
 }
 

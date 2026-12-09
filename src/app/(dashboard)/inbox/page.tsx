@@ -56,7 +56,7 @@ function InboxPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const embedded = isEmbedMode(searchParams);
-  const { accountId, isAiAgentsEnabled } = useAuth();
+  const { accountId, isAiAgentsEnabled, isInstagramEnabled } = useAuth();
   const lockedPhone = embedded
     ? pickValidE164Phone(searchParams.getAll("phone"))
     : null;
@@ -71,7 +71,7 @@ function InboxPageInner() {
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const showWebsiteChats = searchParams.get("channel") === "website";
-  const showInstagram = searchParams.get("channel") === "instagram";
+  const showInstagram = searchParams.get("channel") === "instagram" && isInstagramEnabled;
   const [widgetStatus, setWidgetStatus] = useState<{ accountId: string; enabled: boolean } | null>(null);
   const websiteWidgetEnabled = !!accountId && widgetStatus?.accountId === accountId && widgetStatus.enabled;
 

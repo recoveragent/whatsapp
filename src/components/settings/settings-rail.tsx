@@ -47,12 +47,13 @@ export function SettingsRail({
   hints?: Partial<Record<SettingsSection, ReactNode>>;
 }) {
   const t = useTranslations('Settings');
-  const { brandCategory, ecommercePlatform } = useAuth();
+  const { brandCategory, ecommercePlatform, isAiAgentsEnabled, isInstagramEnabled } = useAuth();
   const searchParams = useSearchParams();
   const visibleSections = filterSettingsSections(
     SETTINGS_SECTIONS,
     brandCategory,
     ecommercePlatform,
+    { aiAgentsEnabled: isAiAgentsEnabled, instagramEnabled: isInstagramEnabled },
   );
   const activeRef = useRef<HTMLAnchorElement>(null);
 

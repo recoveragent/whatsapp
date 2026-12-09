@@ -7,6 +7,7 @@ import Link from 'next/link';
 import {
   Bot,
   ChevronDown,
+  MessageCircle,
   Building2,
   IndianRupee,
   Loader2,
@@ -42,6 +43,7 @@ interface BrandRow {
   brand_category: BrandCategory;
   ecommerce_platform?: EcommercePlatform | null;
   ai_agents_enabled?: boolean;
+  instagram_enabled?: boolean;
   admin_email: string | null;
   invite_pending: boolean;
   invite_expired?: boolean;
@@ -74,6 +76,9 @@ export function BrandsAdminPanel() {
     null
   );
   const [updatingAiAgentsId, setUpdatingAiAgentsId] = useState<string | null>(
+    null
+  );
+  const [updatingInstagramId, setUpdatingInstagramId] = useState<string | null>(
     null
   );
   const [categoryMigrationNeeded, setCategoryMigrationNeeded] = useState(false);
@@ -285,6 +290,29 @@ export function BrandsAdminPanel() {
       toast.error(err instanceof Error ? err.message : 'Update failed');
     } finally {
       setUpdatingAiAgentsId(null);
+    }
+  };
+
+  const handleInstagramToggle = async (brandId: string, enabled: boolean) => {
+    setUpdatingInstagramId(brandId);
+    try {
+      const res = await fetch(`/api/admin/brands/${brandId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instagram_enabled: enabled }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? 'Failed to update Instagram');
+      setBrands((prev) =>
+        prev.map((b) =>
+          b.id === brandId ? { ...b, instagram_enabled: enabled } : b
+        )
+      );
+      toast.success(enabled ? 'Instagram enabled' : 'Instagram disabled');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Update failed');
+    } finally {
+      setUpdatingInstagramId(null);
     }
   };
 
@@ -523,6 +551,9 @@ export function BrandsAdminPanel() {
                         <span>
                           AI {b.ai_agents_enabled ? 'enabled' : 'disabled'}
                         </span>
+                        <span>
+                          Instagram {b.instagram_enabled ? 'enabled' : 'disabled'}
+                        </span>
                         <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
                       </span>
                     </summary>
@@ -575,6 +606,17 @@ export function BrandsAdminPanel() {
                                 disabled={updatingAiAgentsId === b.id}
                                 onCheckedChange={(checked) =>
                                   void handleAiAgentsToggle(b.id, checked)
+                                }
+                              />
+                            </label>
+                            <label className="text-muted-foreground flex items-center gap-2 text-xs">
+                              <MessageCircle className="size-3.5 shrink-0" aria-hidden />
+                              <span>Instagram</span>
+                              <Switch
+                                checked={b.instagram_enabled === true}
+                                disabled={updatingInstagramId === b.id}
+                                onCheckedChange={(checked) =>
+                                  void handleInstagramToggle(b.id, checked)
                                 }
                               />
                             </label>
