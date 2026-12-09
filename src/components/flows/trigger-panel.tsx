@@ -53,6 +53,11 @@ import { defaultCheckoutAppTriggerConfig } from "@/lib/flows/checkout-app-webhoo
 import { defaultGoogleSheetRowConfig } from "@/lib/google-sheets/trigger-config";
 import { FlowWebhookTriggerPanel } from "./webhook-trigger-panel";
 import { FlowGoogleSheetTriggerPanel } from "./google-sheet-trigger-panel";
+import { TemplateResponseTriggerPanel } from "./template-response-trigger-panel";
+import {
+  defaultTemplateResponseTriggerConfig,
+  summarizeTemplateResponseTrigger,
+} from "@/lib/flows/template-response-trigger";
 import { IssueLine } from "./validation-panel";
 import { ExitConditionsPanel } from "./exit-panel";
 import { FulfillmentStatusInsights } from "./fulfillment-status-insights";
@@ -92,6 +97,8 @@ export function summarizeTrigger(
         : [];
       return kws.length > 0 ? kws.join(", ") : "No keywords set";
     }
+    case "template_response":
+      return summarizeTemplateResponseTrigger(triggerConfig);
     case "webhook_received":
       return "External webhook POST";
     case "google_sheet_row": {
@@ -245,6 +252,8 @@ export function TriggerPanel({
                 trigger_config:
                   v === "keyword"
                     ? { keywords: [], match_type: "exact" }
+                    : v === "template_response"
+                      ? defaultTemplateResponseTriggerConfig()
                     : v === "webhook_received"
                       ? (defaultFlowWebhookConfig() as unknown as Record<string, unknown>)
                       : v === "google_sheet_row"
@@ -334,6 +343,12 @@ export function TriggerPanel({
               }
             />
           </div>
+        )}
+        {state.trigger_type === "template_response" && (
+          <TemplateResponseTriggerPanel
+            config={state.trigger_config}
+            onChange={(c) => setState((s) => ({ ...s, trigger_config: c }))}
+          />
         )}
         {state.trigger_type === "tag_added" && (
           <div>

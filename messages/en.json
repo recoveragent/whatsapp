@@ -1099,6 +1099,7 @@
       "triggerKeywordNone": "Triggers on keyword (none set)",
       "triggerKeyword": "Triggers on: {keywords}",
       "triggerFirstInbound": "Triggers on a contact's first-ever inbound message",
+      "triggerTemplateResponse": "Triggers on a template button: {summary}",
       "triggerManual": "Manual trigger"
     },
     "edit": {

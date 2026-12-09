@@ -1,4 +1,8 @@
 import { executeCheckoutRecovery } from './execute-checkout-recovery';
+import {
+  matchesTemplateResponseTrigger,
+  parseTemplateResponseConfig,
+} from './template-response-trigger';
 import { assertNoOrderSinceRecoveryStarted, confirmRecoveryCod, RecoveryAlreadyOrderedError } from '@/lib/shopify/recovery-orders';
 import { withoutVariableFallbacks } from './variable-fallback';
 import { beginPaymentCollection } from "@/lib/payments/collect-payment";
@@ -531,6 +535,13 @@ async function findEntryFlow(
   if (error || !flows) return null;
 
   const typed = flows as FlowRow[];
+
+  // Template response triggers win over everything else: when the customer
+  // taps "Call me now" on a template, the flow bound to that template's
+  // button runs — not a keyword flow that happens to share the label.
+  const templateFlow = findTemplateResponseFlow(typed, message);
+  if (templateFlow) return templateFlow;
+
   for (const flow of typed) {
     if (flow.trigger_type === "keyword") {
       const cfg = flow.trigger_config as KeywordTriggerConfig;
@@ -551,6 +562,61 @@ async function findEntryFlow(
     // 'manual' triggers do not auto-start from inbound messages.
   }
   return null;
+}
+
+/**
+ * First active `template_response` flow whose template + button matches
+ * this template quick-reply tap. Only template-button taps qualify — a
+ * typed "Call me now" or a tap on our own interactive buttons doesn't.
+ */
+export function findTemplateResponseFlow(
+  flows: FlowRow[],
+  message: ParsedInbound,
+): FlowRow | null {
+  if (message.kind !== "interactive_reply" || !message.is_template_button) {
+    return null;
+  }
+  const tap = {
+    template_name: message.template_name ?? null,
+    reply_id: message.reply_id,
+    reply_title: message.reply_title,
+  };
+  const candidates = flows.filter(
+    (f) =>
+      f.trigger_type === "template_response" &&
+      matchesTemplateResponseTrigger(
+        f.trigger_config as Record<string, unknown>,
+        tap,
+      ),
+  );
+  if (candidates.length === 0) return null;
+  // Prefer a flow pinned to the exact button over a catch-all
+  // "any button" flow for the same template.
+  const specific = candidates.find(
+    (f) =>
+      parseTemplateResponseConfig(f.trigger_config as Record<string, unknown>)
+        .buttons.length > 0,
+  );
+  return specific ?? candidates[0]!;
+}
+
+async function findTemplateResponseEntryFlow(
+  db: AdminClient,
+  accountId: string,
+  message: ParsedInbound,
+): Promise<FlowRow | null> {
+  if (message.kind !== "interactive_reply" || !message.is_template_button) {
+    return null;
+  }
+  const { data: flows, error } = await db
+    .from("flows")
+    .select("*")
+    .eq("account_id", accountId)
+    .eq("status", "active")
+    .eq("trigger_type", "template_response")
+    .order("created_at", { ascending: true });
+  if (error || !flows) return null;
+  return findTemplateResponseFlow(flows as FlowRow[], message);
 }
 
 // ============================================================
@@ -1583,6 +1649,20 @@ export async function dispatchInboundToFlows(
       if (matchedRun) {
         const nodes = await loadAllNodes(db, matchedRun.flow_id);
         return handleReplyForActiveRun(db, matchedRun, input, nodes);
+      }
+
+      // A template quick-reply tap no in-progress step is waiting for
+      // (e.g. a broadcast template while another flow is mid-way): start
+      // the template-response flow for it instead of feeding the tap to
+      // the unrelated run's fallback.
+      const templateFlow = await findTemplateResponseEntryFlow(
+        db,
+        input.accountId,
+        input.message,
+      );
+      if (templateFlow?.entry_node_id) {
+        const nodes = await loadAllNodes(db, templateFlow.id);
+        return startNewRun(db, templateFlow, input, nodes);
       }
 
       // Stale submission of a form this engine sent: the run it belongs to

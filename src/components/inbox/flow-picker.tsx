@@ -17,6 +17,7 @@ import {
   Loader2,
 } from "lucide-react";
 import Link from "next/link";
+import { summarizeTemplateResponseTrigger } from "@/lib/flows/template-response-trigger";
 
 export interface ManualFlowOption {
   id: string;
@@ -40,6 +41,9 @@ function describeTrigger(flow: ManualFlowOption): string {
       : [];
     if (keywords.length === 0) return "Keyword trigger";
     return `Keyword: ${keywords.slice(0, 3).join(", ")}${keywords.length > 3 ? "…" : ""}`;
+  }
+  if (flow.trigger_type === "template_response") {
+    return `Template response: ${summarizeTemplateResponseTrigger(flow.trigger_config)}`;
   }
   if (flow.trigger_type === "first_inbound_message") {
     return "First inbound (never contacted them)";

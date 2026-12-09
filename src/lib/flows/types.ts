@@ -590,6 +590,16 @@ export type ParsedInbound =
       /** The visible title of the tapped option (for logging). */
       reply_title: string;
       meta_message_id: string;
+      /**
+       * True when the tap is a quick-reply button on a WhatsApp *template*
+       * (Meta `type: "button"`), as opposed to our own interactive message.
+       */
+      is_template_button?: boolean;
+      /**
+       * Name of the template whose button was tapped, resolved from the
+       * inbound's reply context. Null/absent when it couldn't be resolved.
+       */
+      template_name?: string | null;
     }
   | {
       kind: "address_reply";

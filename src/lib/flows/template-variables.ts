@@ -237,6 +237,7 @@ export function templateVariableGroupsForFlow(
   if (
     triggerType === 'new_message_received' ||
     triggerType === 'keyword' ||
+    triggerType === 'template_response' ||
     triggerType === 'first_inbound_message'
   ) {
     triggerOptions.push(...MESSAGE_OPTIONS)

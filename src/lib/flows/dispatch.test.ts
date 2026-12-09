@@ -324,3 +324,65 @@ describe("dispatchInboundToFlows — entry triggers (#490)", () => {
     expect(startedRuns()).toHaveLength(1);
   });
 });
+
+describe("dispatchInboundToFlows — template_response trigger", () => {
+  const TEMPLATE_FLOW = {
+    ...KEYWORD_FLOW,
+    id: "flow-template",
+    trigger_type: "template_response",
+    trigger_config: { template_name: "promo_offer", buttons: ["Order status"] },
+    // Created later than the keyword flow — priority must not depend on order.
+    created_at: "2026-02-01T00:00:00Z",
+  };
+
+  const templateTap = {
+    kind: "interactive_reply" as const,
+    reply_id: "Order status",
+    reply_title: "Order status",
+    meta_message_id: "m1",
+    is_template_button: true,
+    template_name: "promo_offer",
+  };
+
+  it("beats a keyword flow with the same text", async () => {
+    h.state.flows = [KEYWORD_FLOW, TEMPLATE_FLOW];
+
+    const result = await dispatch(templateTap);
+
+    expect(result.consumed).toBe(true);
+    const runs = startedRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.row.flow_id).toBe("flow-template");
+  });
+
+  it("falls through to the keyword flow for a different template", async () => {
+    h.state.flows = [KEYWORD_FLOW, TEMPLATE_FLOW];
+
+    await dispatch({ ...templateTap, template_name: "other_template" });
+
+    const runs = startedRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.row.flow_id).toBe("flow-1");
+  });
+
+  it("ignores typed text and taps on our own interactive buttons", async () => {
+    h.state.flows = [TEMPLATE_FLOW];
+
+    const typed = await dispatch({
+      kind: "text",
+      text: "Order status",
+      meta_message_id: "m1",
+    });
+    expect(typed.consumed).toBe(false);
+
+    const ownButton = await dispatch({
+      kind: "interactive_reply",
+      reply_id: "Order status",
+      reply_title: "Order status",
+      meta_message_id: "m2",
+    });
+    expect(ownButton.consumed).toBe(false);
+    expect(startedRuns()).toHaveLength(0);
+  });
+});
+
