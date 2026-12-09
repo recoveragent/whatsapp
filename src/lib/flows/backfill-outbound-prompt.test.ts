@@ -1,10 +1,111 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const broadcastMessageByMetaId = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/whatsapp/repair-broadcast-messages', () => ({
+  broadcastMessageByMetaId,
+}))
 
 import {
+  backfillMissingOutboundPrompt,
   ensureFlowOutboundPersisted,
   reconcileRecentFlowOutboundMessages,
   repairMissingFlowPromptForConversation,
 } from './backfill-outbound-prompt'
+
+beforeEach(() => {
+  broadcastMessageByMetaId.mockReset()
+  broadcastMessageByMetaId.mockResolvedValue(null)
+})
+
+describe('backfillMissingOutboundPrompt', () => {
+  function threadDb(opts: { flowRuns?: unknown[] } = {}) {
+    const upserts: unknown[] = []
+    const inserts: unknown[] = []
+    const db = {
+      from: (table: string) => {
+        if (table === 'messages') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+            insert: vi.fn().mockImplementation(async (row) => {
+              inserts.push(row)
+              return { error: null }
+            }),
+            upsert: vi.fn().mockImplementation((row, options) => {
+              upserts.push({ row, options })
+              return { select: async () => ({ data: [{ id: 'msg-broadcast' }], error: null }) }
+            }),
+          }
+        }
+        if (table === 'flow_runs') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            order: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockResolvedValue({ data: opts.flowRuns ?? [] }),
+          }
+        }
+        if (table === 'flow_run_events') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            order: vi.fn().mockResolvedValue({ data: [] }),
+          }
+        }
+        if (table === 'flow_nodes') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockResolvedValue({
+              data: [{ node_type: 'send_buttons', config: { text: 'Got it 👍' } }],
+            }),
+          }
+        }
+        throw new Error(`unexpected ${table}`)
+      },
+    }
+    return { db: db as never, upserts, inserts }
+  }
+
+  it('restores the broadcast template a customer replied to, at its send time', async () => {
+    broadcastMessageByMetaId.mockResolvedValue({
+      sender_type: 'bot', content_type: 'template', content_text: 'Hi Rahul',
+      template_name: 'lead_reactivation', content_payload: null,
+      message_id: 'wamid.broadcast', status: 'delivered', error_message: null,
+      created_at: '2026-12-09T14:40:56Z',
+    })
+    const { db, upserts, inserts } = threadDb()
+
+    const id = await backfillMissingOutboundPrompt({
+      db, accountId: 'acc-1', contactId: 'contact-1', conversationId: 'conv-1',
+      metaMessageId: 'wamid.broadcast', createdAt: '2026-12-09T16:16:15Z',
+    })
+
+    expect(id).toBe('msg-broadcast')
+    expect(inserts).toHaveLength(0)
+    expect(upserts).toEqual([expect.objectContaining({
+      row: expect.objectContaining({
+        conversation_id: 'conv-1', message_id: 'wamid.broadcast',
+        template_name: 'lead_reactivation', created_at: '2026-12-09T14:40:56Z',
+      }),
+    })])
+  })
+
+  it('does not invent a flow message for an id the flow never sent', async () => {
+    const { db, upserts, inserts } = threadDb({
+      flowRuns: [{ id: 'run-1', flow_id: 'flow-1', contact_id: 'contact-1', vars: {} }],
+    })
+
+    const id = await backfillMissingOutboundPrompt({
+      db, accountId: 'acc-1', contactId: 'contact-1', conversationId: 'conv-1',
+      metaMessageId: 'wamid.unknown',
+    })
+
+    expect(id).toBeNull()
+    expect(inserts).toHaveLength(0)
+    expect(upserts).toHaveLength(0)
+  })
+})
 
 describe('repairMissingFlowPromptForConversation', () => {
   it('returns empty result when there are no flow runs to scan', async () => {

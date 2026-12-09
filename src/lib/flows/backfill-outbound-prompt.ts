@@ -8,6 +8,7 @@ import { buildSendTimeParamsFromVariables } from '@/lib/flows/template-send-para
 import { interpolateTemplateString } from '@/lib/flows/template-interpolate'
 import { ensureConversation } from '@/lib/shopify/ensure-contact'
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard'
+import { broadcastMessageByMetaId } from '@/lib/whatsapp/repair-broadcast-messages'
 import { insertOutboundMessage, isMetaSentDbInsertFailed } from '@/lib/whatsapp/persist-outbound-message'
 import type { AutomationLogStepResult, AutomationStep } from '@/types'
 import type { FlowNodeRow, FlowRunRow } from './types'
@@ -187,6 +188,11 @@ async function snapshotFromFlowRun(
     if (fromEvent) return fromEvent
   }
 
+  // A real Meta id that this run never sent belongs to something else
+  // (a broadcast, an automation, a manual send). Guessing a flow node
+  // here would put words in the thread the customer never received.
+  if (metaMessageId !== '__repair__') return null
+
   const { data: nodes } = await db
     .from('flow_nodes')
     .select('*')
@@ -245,6 +251,35 @@ export async function backfillMissingOutboundPrompt(args: {
       // move rows across conversations (that split flow runs from inbox).
       return existingAnywhere.id
     }
+  }
+
+  // Broadcast sends are not written to the inbox when they go out, so a
+  // reply to one is the usual way we first learn about its message id.
+  const broadcastRow = await broadcastMessageByMetaId(
+    args.db,
+    args.accountId,
+    args.metaMessageId,
+  )
+  if (broadcastRow) {
+    const { data: inserted, error } = await args.db
+      .from('messages')
+      .upsert(
+        { conversation_id: args.conversationId, ...broadcastRow },
+        { onConflict: 'conversation_id,message_id', ignoreDuplicates: true },
+      )
+      .select('id')
+    if (error) {
+      console.error('[flows] backfill broadcast message failed:', error)
+      return null
+    }
+    if (inserted?.[0]?.id) return inserted[0].id as string
+    const { data: raced } = await args.db
+      .from('messages')
+      .select('id')
+      .eq('conversation_id', args.conversationId)
+      .eq('message_id', args.metaMessageId)
+      .maybeSingle()
+    return raced?.id ?? null
   }
 
   const { data: runs } = await args.db
@@ -601,8 +636,11 @@ async function repairMissingAutomationOutbound(args: {
           metaMessageId,
           createdAt: args.promptCreatedAt ?? (log.created_at as string | undefined),
         })
-        if (id && !repairedIds.includes(id)) repairedIds.push(id)
-        continue
+        if (id) {
+          if (!repairedIds.includes(id)) repairedIds.push(id)
+          continue
+        }
+        // Not a flow or broadcast send: rebuild it from the automation step.
       }
 
       const { data: stepRow } = await args.db
