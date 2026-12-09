@@ -5,6 +5,7 @@ import { isBrandCategory } from '@/lib/auth/brand-category';
 import { isEcommercePlatform } from '@/lib/ecommerce/platform';
 import {
   AI_AGENTS_MIGRATION_HINT,
+  INSTAGRAM_MIGRATION_HINT,
   BRAND_CATEGORY_MIGRATION_HINT,
   isMissingColumnError,
 } from '@/lib/auth/brand-accounts';
@@ -40,6 +41,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       category?: unknown;
       ecommerce_platform?: unknown;
       ai_agents_enabled?: unknown;
+      instagram_enabled?: unknown;
     } | null;
 
     const updates: Record<string, unknown> = {
@@ -58,6 +60,13 @@ export async function PATCH(request: Request, context: RouteContext) {
         return NextResponse.json({ error: 'Invalid AI agents flag' }, { status: 400 });
       }
       updates.ai_agents_enabled = body.ai_agents_enabled;
+    }
+
+    if (body?.instagram_enabled !== undefined) {
+      if (typeof body.instagram_enabled !== 'boolean') {
+        return NextResponse.json({ error: 'Invalid Instagram flag' }, { status: 400 });
+      }
+      updates.instagram_enabled = body.instagram_enabled;
     }
 
     if (body?.ecommerce_platform !== undefined) {
@@ -85,7 +94,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       query = query.eq('brand_category', 'ecommerce');
     }
     const { data, error } = await query
-      .select(`id, name, brand_category, ai_agents_enabled${body?.ecommerce_platform !== undefined ? ', ecommerce_platform' : ''}`)
+      .select(`id, name, brand_category, ai_agents_enabled${body?.instagram_enabled !== undefined ? ', instagram_enabled' : ''}${body?.ecommerce_platform !== undefined ? ', ecommerce_platform' : ''}`)
       .maybeSingle();
 
     if (error) {
@@ -105,6 +114,12 @@ export async function PATCH(request: Request, context: RouteContext) {
       if (isMissingColumnError(error, 'ai_agents_enabled')) {
         return NextResponse.json(
           { error: `AI agents toggle is not available yet. ${AI_AGENTS_MIGRATION_HINT}` },
+          { status: 503 },
+        );
+      }
+      if (isMissingColumnError(error, 'instagram_enabled')) {
+        return NextResponse.json(
+          { error: `Instagram toggle is not available yet. ${INSTAGRAM_MIGRATION_HINT}` },
           { status: 503 },
         );
       }

@@ -51,7 +51,7 @@ export function SettingsOverview({
 }: {
   onSelect: (section: SettingsSection) => void;
 }) {
-  const { user, profile, accountId, accountRole, defaultCurrency, canManageMembers, brandCategory, ecommercePlatform, isLeadGenBrand, isShopifyBrand, isWooCommerceBrand } =
+  const { user, profile, accountId, accountRole, defaultCurrency, canManageMembers, brandCategory, ecommercePlatform, isLeadGenBrand, isShopifyBrand, isWooCommerceBrand, isAiAgentsEnabled, isInstagramEnabled } =
     useAuth();
   const { mode, theme } = useTheme();
   const t = useTranslations('Settings.overview');
@@ -340,7 +340,10 @@ export function SettingsOverview({
     },
   ];
   const tiles = allTiles.filter((tile) =>
-    isSettingsSectionVisible(tile.section, brandCategory, ecommercePlatform),
+    isSettingsSectionVisible(tile.section, brandCategory, ecommercePlatform, {
+      aiAgentsEnabled: isAiAgentsEnabled,
+      instagramEnabled: isInstagramEnabled,
+    }),
   );
 
   return (

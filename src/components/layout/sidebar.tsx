@@ -76,6 +76,7 @@ export function Sidebar({
     isSuperAdminActing,
     isLeadGenBrand,
     isAiAgentsEnabled,
+    isInstagramEnabled,
     accountId,
   } = useAuth();
   const [widgetAccountId, setWidgetAccountId] = useState<string | null>(null);
@@ -203,6 +204,7 @@ export function Sidebar({
                 pathname={pathname}
                 channel={searchParams.get("channel")}
                 showWebsite={!!accountId && isAiAgentsEnabled && widgetAccountId === accountId}
+                showInstagram={!!accountId && isInstagramEnabled}
                 onNavigate={onClose}
                 totalUnread={totalUnread}
                 openInboxCount={openInboxCount}
@@ -320,6 +322,7 @@ function NavSection({
   openInboxCount,
   channel,
   showWebsite = false,
+  showInstagram = false,
   onNavigate,
   t,
 }: {
@@ -331,6 +334,7 @@ function NavSection({
   openInboxCount: number;
   channel?: string | null;
   showWebsite?: boolean;
+  showInstagram?: boolean;
   onNavigate?: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
@@ -367,8 +371,8 @@ function NavSection({
             {isInbox && isActive && (
               <li><ul className={cn("ml-6 mt-1 space-y-0.5 border-l border-sidebar-border pl-3", collapsed && "lg:ml-0 lg:border-0 lg:pl-0")}>
                 {[
-                  { label: "WhatsApp", href: "/inbox", selected: channel !== "instagram" && channel !== "website" },
-                  { label: "Instagram", href: "/inbox?channel=instagram", selected: channel === "instagram" },
+                  { label: "WhatsApp", href: "/inbox", selected: !(showInstagram && channel === "instagram") && !(showWebsite && channel === "website") },
+                  ...(showInstagram ? [{ label: "Instagram", href: "/inbox?channel=instagram", selected: channel === "instagram" }] : []),
                   ...(showWebsite ? [{ label: "Website chats", href: "/inbox?channel=website", selected: channel === "website" }] : []),
                 ].map((entry) => (
                   <li key={entry.href}>

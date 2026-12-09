@@ -68,6 +68,8 @@ export interface Account {
   whatsapp_connect_mode?: 'embedded_signup' | 'system_user_token';
   /** Super-admin gate for AI Agents UI and APIs. Defaults to false. */
   ai_agents_enabled?: boolean;
+  /** Super-admin gate for the Instagram channel. Defaults to false. */
+  instagram_enabled?: boolean;
   created_at: string;
   updated_at: string;
 }

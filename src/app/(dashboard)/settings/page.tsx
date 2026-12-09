@@ -52,17 +52,31 @@ export default function SettingsPage() {
 
 function SettingsPageInner() {
   const searchParams = useSearchParams();
-  const { defaultCurrency, brandCategory, ecommercePlatform } = useAuth();
+  const {
+    defaultCurrency,
+    brandCategory,
+    ecommercePlatform,
+    isAiAgentsEnabled,
+    isInstagramEnabled,
+    profileLoading,
+  } = useAuth();
   const { mode } = useTheme();
   const t = useTranslations('Settings');
 
   const section = resolveSection(searchParams.get('tab'));
   const activeSection = useMemo(() => {
-    if (!isSettingsSectionVisible(section, brandCategory, ecommercePlatform)) {
+    // Don't bounce a deep link to Overview while the brand flags load.
+    if (profileLoading) return section;
+    if (
+      !isSettingsSectionVisible(section, brandCategory, ecommercePlatform, {
+        aiAgentsEnabled: isAiAgentsEnabled,
+        instagramEnabled: isInstagramEnabled,
+      })
+    ) {
       return 'overview' as SettingsSection;
     }
     return section;
-  }, [section, brandCategory, ecommercePlatform]);
+  }, [section, brandCategory, ecommercePlatform, isAiAgentsEnabled, isInstagramEnabled, profileLoading]);
 
   const go = (next: SettingsSection) => {
     const params = new URLSearchParams(searchParams.toString());
