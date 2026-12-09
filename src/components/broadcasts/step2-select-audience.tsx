@@ -40,7 +40,7 @@ interface AudienceConfig {
   type: AudienceType;
   tagIds?: string[];
   customField?: CustomFieldFilter;
-  csvContacts?: { phone: string; name?: string }[];
+  csvContacts?: import('@/lib/broadcast-csv').BroadcastCsvContact[];
   excludeTagIds?: string[];
   woocommerceSegment?: WooCommerceSegmentKey;
   lastActivity?: LastActivityFilter;

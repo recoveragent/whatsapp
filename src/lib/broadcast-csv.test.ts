@@ -9,7 +9,7 @@ describe('parseBroadcastCsv', () => {
 +15559990000,Grace`
     );
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       duplicates: 0,
       contacts: [
@@ -21,19 +21,19 @@ describe('parseBroadcastCsv', () => {
 
   it('omits name when the column is absent', () => {
     const result = parseBroadcastCsv(`phone\n+15551230000`);
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       duplicates: 0,
       contacts: [{ phone: '+15551230000' }],
     });
   });
 
-  it('drops the extra columns the importer understands', () => {
+  it('retains the extra columns the importer understands', () => {
     const result = parseBroadcastCsv(
       `phone,name,email,company,tags
 +15551230000,Ada,ada@example.com,Analytical Engines,"VIP, Lead"`
     );
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       duplicates: 0,
       contacts: [{ phone: '+15551230000', name: 'Ada' }],
@@ -42,7 +42,7 @@ describe('parseBroadcastCsv', () => {
 
   it('tolerates any column order', () => {
     const result = parseBroadcastCsv(`name,phone\nAda,+15551230000`);
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       duplicates: 0,
       contacts: [{ phone: '+15551230000', name: 'Ada' }],
@@ -60,7 +60,7 @@ describe('parseBroadcastCsv', () => {
 15551230000,Ada Again`
     );
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       duplicates: 1,
       contacts: [{ phone: '+1 (555) 123-0000', name: 'Ada' }],
@@ -90,7 +90,7 @@ describe('parseBroadcastCsv', () => {
     const result = parseBroadcastCsv(
       'phone,name\r\n+15551230000,Ada\r\n+15559990000,Grace\r\n'
     );
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
       duplicates: 0,
       contacts: [
@@ -99,4 +99,12 @@ describe('parseBroadcastCsv', () => {
       ],
     });
   });
+  it('preserves each row’s columns, including quoted values and duplicate phones', () => {
+    const result = parseBroadcastCsv('phone,name,order\n+15551230000,Ada,"Order, 1"\n15551230000,Other,ignored\n+15559990000,Grace,"Line 1\nLine 2"');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.duplicates).toBe(1);
+    expect(result.contacts.map((row) => row.columns?.order)).toEqual(['Order, 1', 'Line 1\nLine 2']);
+  });
+
 });

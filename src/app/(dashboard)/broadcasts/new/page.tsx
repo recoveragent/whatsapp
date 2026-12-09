@@ -37,14 +37,14 @@ export default function NewBroadcastPage() {
       operator: 'is' | 'is_not' | 'contains';
       value: string;
     };
-    csvContacts?: { phone: string; name?: string }[];
+    csvContacts?: import('@/lib/broadcast-csv').BroadcastCsvContact[];
     excludeTagIds?: string[];
     woocommerceSegment?: import('@/lib/woocommerce/segments').WooCommerceSegmentKey;
   }>({ type: 'all' });
   const [variables, setVariables] = useState<
     Record<
       string,
-      { type: 'static' | 'field' | 'custom_field'; value: string; fallback?: string }
+      import('@/lib/broadcast-variables').VariableMapping
     >
   >({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
@@ -215,6 +215,7 @@ export default function NewBroadcastPage() {
             <Step3Personalize
               template={template}
               variables={variables}
+              csvContacts={audience.type === 'csv' ? audience.csvContacts : undefined}
               onUpdate={setVariables}
               headerMediaUrl={headerMediaUrl}
               onHeaderMediaUrlChange={setHeaderMediaUrl}

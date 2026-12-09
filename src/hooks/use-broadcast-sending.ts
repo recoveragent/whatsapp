@@ -57,7 +57,7 @@ export interface AudienceConfig {
   type: 'all' | 'tags' | 'custom_field' | 'csv' | 'woocommerce';
   tagIds?: string[];
   customField?: CustomFieldFilter;
-  csvContacts?: { phone: string; name?: string }[];
+  csvContacts?: import('@/lib/broadcast-csv').BroadcastCsvContact[];
   /** Contacts carrying any of these tags are subtracted from the result. */
   excludeTagIds?: string[];
   /** WooCommerce purchase-behavior segment (woocommerce brands only). */
@@ -404,13 +404,17 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         supabase,
         contacts.map((c) => c.id)
       );
+      const csvByPhone = new Map(
+        (payload.audience.csvContacts ?? []).map((row) => [normalizeKey(row.phone), row.columns])
+      );
       const paramsByContact = new Map(
         contacts.map((contact) => [
           contact.id,
           resolveVariables(
             payload.variables,
             contact,
-            customValueIndex.get(contact.id)
+            customValueIndex.get(contact.id),
+            csvByPhone.get(normalizeKey(contact.phone ?? ''))
           ),
         ])
       );

@@ -1,31 +1,15 @@
-/**
- * CSV → broadcast audience.
- *
- * The broadcast wizard's "Upload CSV" audience type needs a
- * `{ phone, name }[]` list, which is a narrower shape than the
- * contacts importer's. Rather than re-parse, this reuses the shared
- * `parseContactCsv` + `dedupeByPhone` so a CSV that imports cleanly on
- * the Contacts page also broadcasts cleanly (issue #512).
- *
- * De-duplication happens HERE, on the normalized number, because the
- * downstream contact upsert inserts against a UNIQUE index on
- * (account_id, phone_normalized) (migration 022). Two spellings of the
- * same number in one file ("+1 555-0100" and "15550100") would
- * otherwise reach that index as separate inserts and fail the whole
- * broadcast with a constraint error.
- *
- * Pure and unit-tested: the wizard is a client component and
- * `vitest.config.ts` runs `environment: "node"` with no jsdom, so the
- * logic has to live outside the component to be testable.
+/** Parse broadcast audience rows and retain their uploaded column values.
+ * Duplicate phone numbers keep the first row, using the shared normalized key.
  */
 
 import { dedupeByPhone } from '@/lib/contacts/dedupe';
-import { parseContactCsv } from '@/lib/contacts/parse-contact-csv';
+
 
 /** The shape the wizard hands to `createAndSendBroadcast`. */
 export interface BroadcastCsvContact {
   phone: string;
   name?: string;
+  columns?: Record<string, string>;
 }
 
 export type BroadcastCsvError =
@@ -43,21 +27,43 @@ export type ParseBroadcastCsvResult =
     }
   | { ok: false; error: BroadcastCsvError };
 
+/** Read CSV records, including quoted commas, quotes and line breaks. */
+function csvRecords(text: string): string[][] {
+  const records: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === '"') {
+      if (quoted && text[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === ',' && !quoted) {
+      row.push(cell); cell = '';
+    } else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); records.push(row); row = []; cell = '';
+    } else cell += char;
+  }
+  if (cell || row.length) { row.push(cell); records.push(row); }
+  return records;
+}
+
 export function parseBroadcastCsv(text: string): ParseBroadcastCsvResult {
-  const { rows, hasPhoneColumn } = parseContactCsv(text);
-
-  if (!hasPhoneColumn) return { ok: false, error: 'missing_phone_column' };
-
+  const [header = [], ...records] = csvRecords(text.replace(/^\uFEFF/, ''));
+  const headers = header.map((value) => value.trim());
+  const phoneIndex = headers.findIndex((value) => value.toLowerCase() === 'phone');
+  if (phoneIndex < 0) return { ok: false, error: 'missing_phone_column' };
+  const nameIndex = headers.findIndex((value) => value.toLowerCase() === 'name');
+  const rows = records.map((values) => {
+    const columns = Object.fromEntries(headers.flatMap((header, i) =>
+      header ? [[header, (values[i] ?? '').trim()]] : []
+    ));
+    const phone = (values[phoneIndex] ?? '').trim();
+    const name = nameIndex < 0 ? '' : (values[nameIndex] ?? '').trim();
+    return { phone, ...(name ? { name } : {}), columns };
+  }).filter((row) => row.phone);
   const { unique, duplicates } = dedupeByPhone(rows);
-  if (unique.length === 0) return { ok: false, error: 'no_valid_rows' };
-
-  return {
-    ok: true,
-    // Drop email/company/tags: the broadcast audience only addresses
-    // people, and `name` is the sole field template variables can map.
-    contacts: unique.map(({ phone, name }) =>
-      name ? { phone, name } : { phone }
-    ),
-    duplicates,
-  };
+  if (!unique.length) return { ok: false, error: 'no_valid_rows' };
+  return { ok: true, contacts: unique, duplicates };
 }

@@ -158,3 +158,12 @@ describe('resolveVariables', () => {
     ]);
   });
 });
+
+
+describe('CSV column variables', () => {
+  it('uses the uploaded row rather than a saved contact field, with fallback for blank values', () => {
+    const mapping = { type: 'csv_column' as const, value: 'order', fallback: 'unknown' };
+    expect(resolveVariable(mapping, contact({ name: 'Saved' }), undefined, { order: 'A-123' })).toBe('A-123');
+    expect(resolveVariable(mapping, contact({ name: 'Saved' }), undefined, { order: '' })).toBe('unknown');
+  });
+});

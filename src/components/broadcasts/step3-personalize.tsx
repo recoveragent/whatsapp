@@ -135,6 +135,7 @@ function BroadcastFallbackInput({
 
 interface Step3Props {
   template: MessageTemplate;
+  csvContacts?: import('@/lib/broadcast-csv').BroadcastCsvContact[];
   variables: Record<string, VariableMapping>;
   onUpdate: (variables: Record<string, VariableMapping>) => void;
   /** Media URL for an IMAGE/VIDEO/DOCUMENT header, when the template has one. */
@@ -180,6 +181,7 @@ const SAMPLE_CONTACT: Contact = {
 
 export function Step3Personalize({
   template,
+  csvContacts,
   variables,
   onUpdate,
   headerMediaUrl,
@@ -286,6 +288,7 @@ export function Step3Personalize({
       if (
         !mapping ||
         !mapping.value?.trim() ||
+        (mapping.type === 'csv_column' && !Object.keys(csvContacts?.[0]?.columns ?? {}).includes(mapping.value)) ||
         (mapping.type !== 'static' &&
           (!broadcastFallbackText(mapping).trim() ||
             missingVariableFallbacks(broadcastFallbackText(mapping)).length >
@@ -295,7 +298,7 @@ export function Step3Personalize({
       }
     }
     return missing;
-  }, [placeholders, variables]);
+  }, [placeholders, variables, csvContacts]);
 
   function updateVariable(key: string, patch: Partial<VariableMapping>) {
     const current = variables[key] ?? {
@@ -326,7 +329,7 @@ export function Step3Personalize({
       // that still resolves empty stays visible as {{N}} — that contact
       // would be rejected by Meta.
       const resolved = mapping?.value
-        ? resolveVariable(mapping, contact, customValues)
+        ? resolveVariable(mapping, contact, customValues, csvContacts?.[0]?.columns)
         : '';
       text = text.replaceAll(placeholder, resolved || placeholder);
     }
@@ -337,9 +340,12 @@ export function Step3Personalize({
     placeholders,
     firstContact,
     firstContactCustomValues,
+    csvContacts,
   ]);
 
-  const previewLabel = firstContact
+  const previewLabel = csvContacts?.length
+    ? t('personalize.csvPreview')
+    : firstContact
     ? firstContact.name || firstContact.phone
     : t('personalize.previewSample');
 
@@ -438,6 +444,9 @@ export function Step3Personalize({
                         <SelectItem value="custom_field">
                           {t('personalize.typeCustom')}
                         </SelectItem>
+                        {csvContacts?.length ? (
+                          <SelectItem value="csv_column">{t('personalize.typeCsvColumn')}</SelectItem>
+                        ) : null}
                       </SelectContent>
                     </Select>
                   </div>
@@ -446,7 +455,9 @@ export function Step3Personalize({
                     <label className="text-muted-foreground mb-1.5 block text-xs font-medium">
                       {mapping.type === 'static'
                         ? t('personalize.staticValue')
-                        : t('personalize.contactField')}
+                        : mapping.type === 'csv_column'
+                          ? t('personalize.typeCsvColumn')
+                          : t('personalize.contactField')}
                     </label>
                     {mapping.type === 'static' ? (
                       <Input
@@ -475,6 +486,13 @@ export function Step3Personalize({
                               {t(`personalize.fieldMap.${field.labelKey}`)}
                             </SelectItem>
                           ))}
+                        </SelectContent>
+                      </Select>
+                    ) : mapping.type === 'csv_column' ? (
+                      <Select value={mapping.value || undefined} onValueChange={(val) => updateVariable(key, { value: val || '' })}>
+                        <SelectTrigger className="border-border bg-muted text-foreground w-full"><SelectValue placeholder={t('personalize.selectCsvColumn')} /></SelectTrigger>
+                        <SelectContent className="border-border bg-popover">
+                          {Object.keys(csvContacts?.[0]?.columns ?? {}).map((column) => <SelectItem key={column} value={column}>{column}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     ) : (
