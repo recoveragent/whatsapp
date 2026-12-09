@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
-import { Loader2, FileText, ArrowRight } from 'lucide-react';
+import { Loader2, FileText, ArrowRight, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 const categoryColors: Record<string, string> = {
@@ -26,6 +26,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   const t = useTranslations('Broadcasts.wizard');
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,13 +77,32 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
     );
   }
 
+  const query = search.trim().toLocaleLowerCase();
+  const filteredTemplates = templates.filter((template) =>
+    template.name.toLocaleLowerCase().includes(query) ||
+    (template.body_text ?? '').toLocaleLowerCase().includes(query)
+  );
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('chooseTemplate.subtitle')}
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t('chooseTemplate.subtitle')}
+          </p>
+        </div>
+        <div className="relative w-full sm:max-w-xs">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label={t('chooseTemplate.search')}
+            placeholder={t('chooseTemplate.search')}
+            className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+          />
+        </div>
       </div>
 
       {templates.length === 0 ? (
@@ -91,9 +111,11 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
           <p className="text-sm text-muted-foreground">{t('chooseTemplate.noTemplates')}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
         </div>
+      ) : filteredTemplates.length === 0 ? (
+        <p className="rounded-xl border border-border bg-card/50 p-6 text-center text-sm text-muted-foreground">{t('chooseTemplate.noSearchResults')}</p>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.map((template) => {
+          {filteredTemplates.map((template) => {
             const isSelected = selectedTemplate?.id === template.id;
             const catColor = categoryColors[template.category] ?? categoryColors.Utility;
 
@@ -128,7 +150,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
         </div>
       )}
 
-      <div className="flex items-center justify-between border-t border-border pt-4">
+      <div className="sticky bottom-0 z-10 flex items-center justify-between border-t border-border bg-background py-4">
         <Button variant="outline" onClick={onBack} className="border-border text-muted-foreground">
           {t('back')}
         </Button>

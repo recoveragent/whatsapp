@@ -734,6 +734,8 @@
       "back": "뒤로",
       "cancel": "취소",
       "chooseTemplate": {
+        "search": "템플릿 검색",
+        "noSearchResults": "검색 결과와 일치하는 템플릿이 없습니다.",
         "title": "템플릿 선택",
         "subtitle": "브로드캐스트에 사용할 승인된 메시지 템플릿을 선택하세요.",
         "noTemplates": "사용 가능한 템플릿이 없습니다.",

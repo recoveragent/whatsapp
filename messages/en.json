@@ -734,6 +734,8 @@
       "back": "Back",
       "cancel": "Cancel",
       "chooseTemplate": {
+        "search": "Search templates",
+        "noSearchResults": "No templates match your search.",
         "title": "Choose a Template",
         "subtitle": "Select an approved message template for your broadcast.",
         "noTemplates": "No templates available.",
