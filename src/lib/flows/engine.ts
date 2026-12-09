@@ -870,6 +870,10 @@ async function advanceFromNodeKey(
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
           text: interpolateVars(cfg.text, varsFor(run)),
+          ...(cfg.cta_label?.trim() || cfg.cta_url?.trim() ? { cta: {
+            label: interpolateVars(cfg.cta_label ?? "", varsFor(run)),
+            url: interpolateVars(cfg.cta_url ?? "", varsFor(run)),
+          } } : {}),
         });
         await logMessageSent(db, run, node.node_key, {
           node_type: "send_message",

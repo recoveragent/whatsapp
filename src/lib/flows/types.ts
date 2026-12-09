@@ -32,6 +32,9 @@ export interface StartNodeConfig {
 export interface SendMessageNodeConfig {
   /** Plain text sent to the customer; can interpolate {{vars.X}}. */
   text: string;
+  /** Optional URL CTA, sent as an interactive message. */
+  cta_label?: string;
+  cta_url?: string;
   /** Auto-advance target after the message lands at Meta. */
   next_node_key: string;
 }

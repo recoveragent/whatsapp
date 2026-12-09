@@ -168,6 +168,17 @@ function NodeConfigBody({
             onChange={(v) => onUpdateConfig({ text: v })}
             rows={4}
           />
+          <TextRow
+            label="URL button label (optional, up to 20 characters)"
+            value={(cfg as { cta_label?: string }).cta_label ?? ""}
+            onChange={(v) => onUpdateConfig({ cta_label: v })}
+          />
+          <TextRow
+            label="Button URL (https://)"
+            value={(cfg as { cta_url?: string }).cta_url ?? ""}
+            onChange={(v) => onUpdateConfig({ cta_url: v })}
+          />
+          <p className="text-xs text-muted-foreground">A URL button opens the website; the flow continues after sending and cannot detect the click. Available within the customer service window.</p>
         </>
       );
 

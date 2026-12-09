@@ -848,7 +848,7 @@ function validateNode(
     }
 
     case "send_message": {
-      const cfg = node.config as { text?: string; next_node_key?: string };
+      const cfg = node.config as { text?: string; cta_label?: string; cta_url?: string; next_node_key?: string };
       if (!cfg.text?.trim()) {
         issues.push({
           severity: "error",
@@ -857,6 +857,17 @@ function validateNode(
           field: "text",
           message: "Send-message node needs a text body.",
         });
+      }
+      if (cfg.cta_label?.trim() || cfg.cta_url?.trim()) {
+        if (!cfg.cta_label?.trim() || cfg.cta_label.length > 20) {
+          issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "cta_label", message: "URL button needs a label of up to 20 characters." });
+        }
+        if (!cfg.cta_url?.trim() || (!cfg.cta_url.trim().startsWith("https://") && !cfg.cta_url.includes("{{"))) {
+          issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "cta_url", message: "URL button needs an https:// URL or a URL variable." });
+        }
+        if (cfg.text && cfg.text.length > INTERACTIVE_LIMITS.bodyMaxLength) {
+          issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "text", message: `URL button message body must be at most ${INTERACTIVE_LIMITS.bodyMaxLength} characters.` });
+        }
       }
       if (!cfg.next_node_key) {
         issues.push({

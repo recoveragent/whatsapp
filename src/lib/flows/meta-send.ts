@@ -1,5 +1,6 @@
 import {
   sendInteractiveButtons,
+  sendInteractiveCtaUrl,
   sendInteractiveList,
   sendMediaMessage,
   sendTextMessage,
@@ -69,6 +70,7 @@ interface SendTextEngineArgs {
    *  badges it as an AI reply. Only the auto-reply bot sets this;
    *  deterministic Flow/automation sends leave it false. */
   aiGenerated?: boolean
+  cta?: { label: string; url: string }
 }
 
 /**
@@ -116,12 +118,14 @@ export async function engineSendText(
   const accessToken = decrypt(config.access_token)
 
   const attempt = async (phone: string): Promise<string> => {
-    const r = await sendTextMessage({
-      phoneNumberId: config.phone_number_id,
-      accessToken,
-      to: phone,
-      text: args.text,
-    })
+    const r = args.cta
+      ? await sendInteractiveCtaUrl({
+          phoneNumberId: config.phone_number_id, accessToken, to: phone,
+          bodyText: args.text, buttonLabel: args.cta.label, url: args.cta.url,
+        })
+      : await sendTextMessage({
+          phoneNumberId: config.phone_number_id, accessToken, to: phone, text: args.text,
+        })
     return r.messageId
   }
 
@@ -153,7 +157,7 @@ export async function engineSendText(
       conversation_id: args.conversationId,
       sender_type: 'bot',
       content_type: 'text',
-      content_text: args.text,
+      content_text: args.cta ? `${args.text}\n${args.cta.label}: ${args.cta.url}` : args.text,
       message_id: waMessageId,
       status: 'sent',
       ai_generated: args.aiGenerated ?? false,

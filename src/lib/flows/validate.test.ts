@@ -274,6 +274,22 @@ describe("validateFlowForActivation — exit conditions", () => {
 });
 
 describe("validateFlowForActivation — nodes", () => {
+  it("validates URL CTA fields together", () => {
+    const nodes = [
+      { node_key: "s", node_type: "start", config: { next_node_key: "m" } },
+      { node_key: "m", node_type: "send_message", config: { text: "Visit us", cta_label: "Open", cta_url: "https://example.com", next_node_key: "h" } },
+      { node_key: "h", node_type: "handoff", config: {} },
+    ];
+    const check = (config: Record<string, string>) => validateFlowForActivation(
+      { ...validFlow, entry_node_id: "s" },
+      nodes.map(n => n.node_key === "m" ? { ...n, config: { ...n.config, ...config } } : n),
+    );
+    expect(check({}).filter(i => i.field?.startsWith("cta_"))).toHaveLength(0);
+    expect(check({ cta_url: "http://example.com" }).some(i => i.field === "cta_url")).toBe(true);
+    expect(check({ cta_label: "" }).some(i => i.field === "cta_label")).toBe(true);
+    expect(check({ cta_label: "x".repeat(21) }).some(i => i.field === "cta_label")).toBe(true);
+  });
+
   it("flags send_buttons without text", () => {
     const nodes = [
       { node_key: "s", node_type: "start", config: { next_node_key: "b" } },
