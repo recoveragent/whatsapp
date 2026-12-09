@@ -1099,6 +1099,7 @@
       "triggerKeywordNone": "키워드로 트리거 (설정 안 됨)",
       "triggerKeyword": "트리거 조건: {keywords}",
       "triggerFirstInbound": "연락처의 첫 수신 메시지에서 트리거됨",
+      "triggerTemplateResponse": "템플릿 버튼으로 트리거: {summary}",
       "triggerManual": "수동 트리거"
     },
     "edit": {

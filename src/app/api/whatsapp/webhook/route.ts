@@ -618,6 +618,53 @@ async function flagBroadcastReplyIfAny(accountId: string, contactId: string) {
  * to one conversation. Returns null when we never received the parent
  * (e.g. a swipe-reply to a message older than this CRM install).
  */
+/**
+ * Which template a quick-reply tap answered: the `template_name` on the
+ * message the tap quotes (Meta's `context.id`). Prefers the row already
+ * resolved in this conversation; falls back to the wamid alone, since a
+ * broadcast may have been logged on another conversation shell.
+ */
+async function lookupRepliedTemplateName(
+  accountId: string,
+  replyToInternalId: string | null,
+  contextMetaId: string | undefined,
+): Promise<string | null> {
+  if (!replyToInternalId && !contextMetaId) return null
+  const db = supabaseAdmin()
+  const query = db.from('messages').select('template_name')
+  const { data, error } = await (replyToInternalId
+    ? query.eq('id', replyToInternalId)
+    : query.eq('message_id', contextMetaId!)
+  )
+    .limit(1)
+    .maybeSingle()
+  if (error) {
+    console.error('[webhook] lookupRepliedTemplateName failed:', error.message)
+  }
+  const name = (data as { template_name?: string | null } | null)?.template_name
+  if (name?.trim()) return name.trim()
+  if (!contextMetaId) return null
+
+  // Broadcast sends don't always leave a `messages` row; the recipient row
+  // keeps the wamid and points at the broadcast's template.
+  const { data: rec, error: recErr } = await db
+    .from('broadcast_recipients')
+    .select('broadcasts!inner(template_name, account_id)')
+    .eq('whatsapp_message_id', contextMetaId)
+    .eq('broadcasts.account_id', accountId)
+    .limit(1)
+    .maybeSingle()
+  if (recErr) {
+    console.error('[webhook] broadcast template lookup failed:', recErr.message)
+    return null
+  }
+  const broadcast = (rec as { broadcasts?: unknown } | null)?.broadcasts
+  const row = (Array.isArray(broadcast) ? broadcast[0] : broadcast) as
+    | { template_name?: string | null }
+    | undefined
+  return row?.template_name?.trim() || null
+}
+
 async function lookupInternalIdByMetaId(
   metaId: string,
   conversationId: string
@@ -983,6 +1030,15 @@ async function processMessage(
       contentText,
       interactiveReplyId,
       contentPayload,
+      message.type === 'button'
+        ? {
+            template_name: await lookupRepliedTemplateName(
+              accountId,
+              replyToInternalId,
+              message.context?.id,
+            ),
+          }
+        : null,
     ),
     isFirstInboundMessage,
   })
@@ -1434,6 +1490,8 @@ function buildParsedInbound(
   contentText: string | null,
   interactiveReplyId: string | null,
   contentPayload: Record<string, unknown> | null,
+  /** Set for template quick-reply taps (Meta `type: "button"`). */
+  templateButton: { template_name: string | null } | null = null,
 ): ParsedInbound {
   if (
     contentPayload &&
@@ -1492,6 +1550,12 @@ function buildParsedInbound(
       reply_id: interactiveReplyId,
       reply_title: contentText ?? '',
       meta_message_id: metaMessageId,
+      ...(templateButton
+        ? {
+            is_template_button: true,
+            template_name: templateButton.template_name,
+          }
+        : {}),
     }
   }
 

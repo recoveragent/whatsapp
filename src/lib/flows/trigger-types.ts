@@ -15,6 +15,7 @@ import {
 
 export const FLOW_TRIGGER_TYPES = [
   'keyword',
+  'template_response',
   'first_inbound_message',
   'manual',
   'new_message_received',
@@ -60,6 +61,7 @@ export const EXTERNAL_FLOW_TRIGGERS: FlowTriggerType[] = [
 
 export const FLOW_TRIGGER_LABELS: Record<FlowTriggerType, string> = {
   keyword: 'Keyword match',
+  template_response: 'Template response (quick-reply button)',
   first_inbound_message: "First inbound (never contacted them)",
   manual: 'Manual only',
   new_message_received: 'Any new message received',

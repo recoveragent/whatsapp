@@ -1,5 +1,6 @@
 "use client";
 
+import { summarizeTemplateResponseTrigger } from "@/lib/flows/template-response-trigger";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -51,7 +52,7 @@ interface FlowRow {
   name: string;
   description: string | null;
   status: "draft" | "active" | "archived";
-  trigger_type: "keyword" | "first_inbound_message" | "manual";
+  trigger_type: "keyword" | "template_response" | "first_inbound_message" | "manual";
   trigger_config: { keywords?: string[] } | Record<string, unknown>;
   execution_count: number;
   last_executed_at: string | null;
@@ -465,6 +466,11 @@ function describeTrigger(flow: FlowRow, t: ReturnType<typeof useTranslations>): 
       : [];
     if (keywords.length === 0) return t("triggerKeywordNone");
     return t("triggerKeyword", { keywords: keywords.join(", ") });
+  }
+  if (flow.trigger_type === "template_response") {
+    return t("triggerTemplateResponse", {
+      summary: summarizeTemplateResponseTrigger(flow.trigger_config),
+    });
   }
   if (flow.trigger_type === "first_inbound_message") {
     return t("triggerFirstInbound");

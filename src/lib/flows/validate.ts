@@ -366,6 +366,16 @@ function validateTrigger(
       }
     }
   }
+  if (trigger_type === "template_response") {
+    if (!nonEmpty(trigger_config.template_name)) {
+      issues.push({
+        severity: "error",
+        scope: "trigger",
+        field: "trigger_config.template_name",
+        message: "Template response triggers need a template.",
+      });
+    }
+  }
   if (trigger_type === "tag_added") {
     if (!nonEmpty(trigger_config.tag_id)) {
       issues.push({

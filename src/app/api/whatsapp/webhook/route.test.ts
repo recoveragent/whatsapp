@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
     priorCustomerMsgCount: 0,
     /** Row `lookupInternalIdByMetaId` resolves for a `context.id`. */
     replyContextParent: null as { id: string } | null,
+    repliedTemplateName: null as string | null,
+    broadcastTemplateName: null as string | null,
     conversation: { id: 'conv-1', unread_count: 0, account_id: 'acc-1' } as { id: string; unread_count: number; account_id: string; status?: string },
     conversationUpdates: [] as Record<string, unknown>[],
     upsertCalls: [] as { row: Record<string, unknown>; options: unknown }[],
@@ -91,6 +93,7 @@ vi.mock('@supabase/supabase-js', () => ({
           }
         case 'broadcast_recipients':
           // flagBroadcastReplyIfAny: select().eq().eq().in().order().limit()
+          // lookupRepliedTemplateName: select().eq().eq().limit().maybeSingle()
           return {
             select: () => ({
               eq: () => ({
@@ -100,6 +103,15 @@ vi.mock('@supabase/supabase-js', () => ({
                       limit: () =>
                         Promise.resolve({ data: [], error: null }),
                     }),
+                  }),
+                  limit: () => ({
+                    maybeSingle: () =>
+                      Promise.resolve({
+                        data: h.state.broadcastTemplateName
+                          ? { broadcasts: { template_name: h.state.broadcastTemplateName } }
+                          : null,
+                        error: null,
+                      }),
                   }),
                 }),
               }),
@@ -123,12 +135,22 @@ vi.mock('@supabase/supabase-js', () => ({
                     }),
                   }
                 : // lookupInternalIdByMetaId: select('id').eq().eq().maybeSingle()
+                  // lookupRepliedTemplateName: select('template_name').eq().limit().maybeSingle()
                   {
                     eq: () => ({
                       eq: () => ({
                         maybeSingle: () =>
                           Promise.resolve({
                             data: h.state.replyContextParent,
+                            error: null,
+                          }),
+                      }),
+                      limit: () => ({
+                        maybeSingle: () =>
+                          Promise.resolve({
+                            data: h.state.repliedTemplateName
+                              ? { template_name: h.state.repliedTemplateName }
+                              : null,
                             error: null,
                           }),
                       }),
@@ -278,6 +300,8 @@ beforeEach(() => {
   h.state.messageUpsertResult = [{ id: 'msg-1' }]
   h.state.priorCustomerMsgCount = 0
   h.state.replyContextParent = null
+  h.state.repliedTemplateName = null
+  h.state.broadcastTemplateName = null
   h.state.conversation = { id: 'conv-1', unread_count: 0, account_id: 'acc-1' }
   h.state.conversationUpdates = []
   h.state.upsertCalls = []
@@ -458,6 +482,8 @@ describe('inbound webhook: template quick-reply buttons (#478)', () => {
           reply_id: 'YES_INTERESTED',
           reply_title: 'Yes, interested',
           meta_message_id: 'wamid.BTN1',
+          is_template_button: true,
+          template_name: null,
         },
       }),
     )
@@ -465,6 +491,29 @@ describe('inbound webhook: template quick-reply buttons (#478)', () => {
       (call) => (call[0] as { triggerType: string }).triggerType,
     )
     expect(triggers).toContain('interactive_reply')
+  })
+
+  it('tells flows which template the tapped button belongs to', async () => {
+    h.state.repliedTemplateName = 'promo_offer'
+    await runWebhook(templateButtonTap)
+    expect(h.dispatchInboundToFlows).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.objectContaining({
+          is_template_button: true,
+          template_name: 'promo_offer',
+        }),
+      }),
+    )
+  })
+
+  it('resolves the template from the broadcast when no message row exists', async () => {
+    h.state.broadcastTemplateName = 'spring_sale'
+    await runWebhook(templateButtonTap)
+    expect(h.dispatchInboundToFlows).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.objectContaining({ template_name: 'spring_sale' }),
+      }),
+    )
   })
 
   it('lets the AI agent answer a tap no flow or automation handled', async () => {
