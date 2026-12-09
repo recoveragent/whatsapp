@@ -146,14 +146,14 @@ export const NODE_META: Record<
     label: 'Send message',
     icon: MessageCircle,
     color: 'text-sky-400',
-    blurb: 'Sends a WhatsApp text message',
+    blurb: 'Sends a WhatsApp message, with optional buttons',
     category: 'messaging',
   },
   send_buttons: {
-    label: 'Send buttons',
+    label: 'Send message',
     icon: ListChecks,
     color: 'text-primary',
-    blurb: 'Sends quick-reply buttons',
+    blurb: 'Sends a message with quick-reply buttons',
     category: 'messaging',
   },
   send_list: {

@@ -517,6 +517,7 @@ function FlowCanvasInner() {
     state,
     setState,
     issues,
+    updateNode,
     updateNodeConfig,
     updateNodePositions,
     removeNode,
@@ -941,6 +942,13 @@ function FlowCanvasInner() {
     [selectedNodeKey, updateNodeConfig]
   );
 
+  const onSelectedReplaceNode = useCallback(
+    (patch: Pick<BuilderNode, "node_type" | "config">) => {
+      if (selectedNodeKey) updateNode(selectedNodeKey, patch);
+    },
+    [selectedNodeKey, updateNode]
+  );
+
   const handleDeleteSelected = useCallback(() => {
     if (!selectedNodeKey || selectedNodeKey === TRIGGER_NODE_ID) return;
     removeNode(selectedNodeKey);
@@ -1080,6 +1088,7 @@ function FlowCanvasInner() {
         triggerConfig={state.trigger_config}
         onClose={() => setSelectedNodeKey(null)}
         onUpdateConfig={onSelectedUpdateConfig}
+        onReplaceNode={onSelectedReplaceNode}
         onRename={handleRenameSelected}
         onDuplicate={handleDuplicateSelected}
         onDelete={handleDeleteSelected}
@@ -1226,6 +1235,7 @@ function NodeEditSheet({
   triggerConfig,
   onClose,
   onUpdateConfig,
+  onReplaceNode,
   onRename,
   onDuplicate,
   onDelete,
@@ -1239,6 +1249,7 @@ function NodeEditSheet({
   triggerConfig: import("./flow-editor-state").BuilderState["trigger_config"];
   onClose: () => void;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
+  onReplaceNode: (patch: Pick<BuilderNode, "node_type" | "config">) => void;
   onRename: (newKey: string) => string | null;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -1323,6 +1334,7 @@ function NodeEditSheet({
             allNodes={allNodes}
             showAdvanced={false}
             onUpdateConfig={onUpdateConfig}
+            onReplaceNode={onReplaceNode}
             triggerType={triggerType}
             triggerConfig={triggerConfig}
           />
@@ -1367,9 +1379,8 @@ function NodeEditSheet({
 const ADD_NODE_TYPES: NodeType[] = [
   'recover_checkout',
   'collect_payment',
-  'send_buttons',
-  'send_list',
   'send_message',
+  'send_list',
   'send_media',
   'send_product',
   'send_template',

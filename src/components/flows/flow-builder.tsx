@@ -406,6 +406,7 @@ function NodeConfigWithAdvanced({
         allNodes={allNodes}
         showAdvanced={showAdvanced}
         onUpdateConfig={onUpdateConfig}
+        onReplaceNode={onUpdate}
         triggerType={triggerType}
         triggerConfig={triggerConfig}
       />
@@ -454,9 +455,8 @@ function NodeConfigWithAdvanced({
 
 function AddNodeButton({ onAdd, t }: { onAdd: (type: NodeType) => void; t: ReturnType<typeof useTranslations> }) {
   const types: NodeType[] = [
-    'send_buttons',
-    'send_list',
     'send_message',
+    'send_list',
     'send_media',
     'send_product',
     'recover_checkout',

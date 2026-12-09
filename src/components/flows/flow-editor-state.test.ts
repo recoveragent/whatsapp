@@ -38,7 +38,7 @@ describe("uniqueNodeKey", () => {
 describe("buildDuplicatedNode", () => {
   it("clones type, config, and offsets position with a fresh key", () => {
     const src: BuilderNode = {
-      node_key: "send_buttons",
+      node_key: "send_message",
       node_type: "send_buttons",
       config: {
         text: "Pick a budget",
@@ -51,7 +51,7 @@ describe("buildDuplicatedNode", () => {
     };
     const clone = buildDuplicatedNode(src, [src]);
 
-    expect(clone.node_key).toBe("send_buttons_2");
+    expect(clone.node_key).toBe("send_message_2");
     expect(clone.node_type).toBe("send_buttons");
     expect(clone.position_x).toBe(148);
     expect(clone.position_y).toBe(248);
@@ -65,7 +65,7 @@ describe("buildDuplicatedNode", () => {
 
   it("allocates the next free type-label key when siblings exist", () => {
     const src: BuilderNode = {
-      node_key: "send_buttons_2",
+      node_key: "send_message_2",
       node_type: "send_buttons",
       config: { text: "hi" },
       position_x: 0,
@@ -73,13 +73,13 @@ describe("buildDuplicatedNode", () => {
     };
     const existing: BuilderNode[] = [
       {
-        node_key: "send_buttons",
+        node_key: "send_message",
         node_type: "send_buttons",
         config: {},
       },
       src,
     ];
-    expect(buildDuplicatedNode(src, existing).node_key).toBe("send_buttons_3");
+    expect(buildDuplicatedNode(src, existing).node_key).toBe("send_message_3");
   });
 });
 

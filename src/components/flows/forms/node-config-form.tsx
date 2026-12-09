@@ -62,6 +62,13 @@ import { DEFAULT_PRODUCT_BUTTON_LABELS } from "@/lib/shopify/product-checkout-ur
 import { uploadAccountMedia, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
 import { slugify, type BuilderNode } from "../shared";
 import {
+  MAX_QUICK_REPLY_BUTTONS,
+  messageButtons,
+  withMessageButtons,
+  type MessageButton,
+  type MessageButtonKind,
+} from "../message-buttons";
+import {
   nodeTypeHasReplyTimeoutSlot,
   hasReplyTimeoutTiming,
   showReplyTimeoutHandle,
@@ -107,6 +114,9 @@ interface NodeConfigFormProps {
   allNodes: BuilderNode[];
   showAdvanced: boolean;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
+  /** Replaces the node's type and whole config. Lets "Send message"
+   *  switch between plain, URL-button and quick-reply forms. */
+  onReplaceNode?: (patch: Pick<BuilderNode, "node_type" | "config">) => void;
   triggerType?: FlowTriggerType;
   triggerConfig?: Record<string, unknown>;
 }
@@ -116,6 +126,7 @@ export function NodeConfigForm({
   allNodes,
   showAdvanced,
   onUpdateConfig,
+  onReplaceNode,
   triggerType,
   triggerConfig,
   templateLayout,
@@ -128,6 +139,7 @@ export function NodeConfigForm({
         allNodes={allNodes}
         showAdvanced={showAdvanced}
         onUpdateConfig={onUpdateConfig}
+        onReplaceNode={onReplaceNode}
         triggerType={triggerType}
         triggerConfig={triggerConfig}
         templateLayout={templateLayout}
@@ -145,6 +157,7 @@ function NodeConfigBody({
   allNodes,
   showAdvanced,
   onUpdateConfig,
+  onReplaceNode,
   triggerType,
   triggerConfig,
   templateLayout,
@@ -160,29 +173,29 @@ function NodeConfigBody({
       return null;
 
     case "send_message":
-      return (
-        <>
+    case "send_buttons":
+      if (onReplaceNode) {
+        return (
+          <MessageNodeForm
+            node={node}
+            allNodes={allNodes}
+            showAdvanced={showAdvanced}
+            onUpdateConfig={onUpdateConfig}
+            onReplaceNode={onReplaceNode}
+            t={t}
+          />
+        );
+      }
+      if (node.node_type === "send_message") {
+        return (
           <TextRow
             label={t("textToCustomer")}
             value={(cfg as { text?: string }).text ?? ""}
             onChange={(v) => onUpdateConfig({ text: v })}
             rows={4}
           />
-          <TextRow
-            label="URL button label (optional, up to 20 characters)"
-            value={(cfg as { cta_label?: string }).cta_label ?? ""}
-            onChange={(v) => onUpdateConfig({ cta_label: v })}
-          />
-          <TextRow
-            label="Button URL (https://)"
-            value={(cfg as { cta_url?: string }).cta_url ?? ""}
-            onChange={(v) => onUpdateConfig({ cta_url: v })}
-          />
-          <p className="text-xs text-muted-foreground">A URL button opens the website; the flow continues after sending and cannot detect the click. Available within the customer service window.</p>
-        </>
-      );
-
-    case "send_buttons":
+        );
+      }
       return (
         <SendButtonsForm
           cfg={cfg as SendButtonsCfg}
@@ -652,6 +665,174 @@ function ReplyTimeoutSection({
         </>
       ) : null}
     </div>
+  );
+}
+
+// ============================================================
+// send_message (+ optional buttons, like the template editor)
+// ============================================================
+
+function MessageNodeForm({
+  node,
+  allNodes,
+  showAdvanced,
+  onUpdateConfig,
+  onReplaceNode,
+  t,
+}: {
+  node: BuilderNode;
+  allNodes: BuilderNode[];
+  showAdvanced: boolean;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  onReplaceNode: (patch: Pick<BuilderNode, "node_type" | "config">) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  const cfg = node.config as { text?: string; footer_text?: string };
+  const buttons = messageButtons(node);
+  const hasUrl = buttons.some((b) => b.kind === "url");
+  const isQuickReply = node.node_type === "send_buttons";
+  const canAdd = !hasUrl && buttons.length < MAX_QUICK_REPLY_BUTTONS;
+
+  const setButtons = (next: MessageButton[]) =>
+    onReplaceNode(withMessageButtons(node, next));
+  const updateButton = (idx: number, patch: Partial<MessageButton>) =>
+    setButtons(buttons.map((b, i) => (i === idx ? { ...b, ...patch } : b)));
+  const changeKind = (idx: number, kind: MessageButtonKind) => {
+    const b = buttons[idx];
+    if (!b || b.kind === kind) return;
+    updateButton(
+      idx,
+      kind === "url"
+        ? { kind, url: "", reply_id: undefined, next_node_key: undefined }
+        : { kind, url: undefined },
+    );
+  };
+
+  return (
+    <>
+      <TextRow
+        label={t("textToCustomer")}
+        value={cfg.text ?? ""}
+        onChange={(v) => onUpdateConfig({ text: v })}
+        rows={4}
+      />
+      {isQuickReply && (
+        <TextRow
+          label={t("footerText")}
+          value={cfg.footer_text ?? ""}
+          onChange={(v) => onUpdateConfig({ footer_text: v })}
+        />
+      )}
+      <div>
+        <label className="mb-1 block text-xs text-muted-foreground">
+          Buttons (optional)
+        </label>
+        {buttons.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {buttons.map((b, i) => (
+              <div
+                key={i}
+                className="space-y-2 rounded-md border border-border bg-muted/40 p-2"
+              >
+                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                  <Select
+                    modal={false}
+                    value={b.kind}
+                    onValueChange={(v) => {
+                      if (v) changeKind(i, v as MessageButtonKind);
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-full bg-muted text-xs sm:w-36">
+                      <SelectValue>
+                        {b.kind === "url" ? "Visit website" : "Quick reply"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectItem value="quick_reply">Quick reply</SelectItem>
+                      <SelectItem value="url" disabled={buttons.length > 1}>
+                        Visit website
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    value={b.label}
+                    onChange={(e) => updateButton(i, { label: e.target.value })}
+                    placeholder="Button text"
+                    maxLength={20}
+                    className="h-8 min-w-0 flex-1 bg-muted text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setButtons(buttons.filter((_, j) => j !== i))}
+                    className="size-7 text-muted-foreground hover:bg-red-500/10 hover:text-red-400"
+                    aria-label="Remove button"
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+                {b.kind === "url" ? (
+                  <Input
+                    value={b.url ?? ""}
+                    onChange={(e) => updateButton(i, { url: e.target.value })}
+                    placeholder="https://example.com or {{vars.link}}"
+                    className="h-8 bg-muted text-xs"
+                  />
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                    {showAdvanced && (
+                      <Input
+                        value={b.reply_id ?? ""}
+                        onChange={(e) =>
+                          updateButton(i, {
+                            reply_id: slugify(e.target.value, `btn_${i + 1}`),
+                          })
+                        }
+                        placeholder="reply_id"
+                        className="h-8 bg-muted font-mono text-xs sm:w-28"
+                      />
+                    )}
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      When tapped, go to
+                    </span>
+                    <NodeKeySelect
+                      value={b.next_node_key || null}
+                      nodes={allNodes}
+                      excludeKey={node.node_key}
+                      onChange={(v) => updateButton(i, { next_node_key: v ?? "" })}
+                      placeholder={t("nextNodePlaceholder")}
+                      className="min-w-0 flex-1"
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {canAdd && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              setButtons([...buttons, { kind: "quick_reply", label: "" }])
+            }
+            className="mt-1"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add button
+          </Button>
+        )}
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          {hasUrl
+            ? "A website button opens the link. It has to be the only button, and the flow moves on right after sending (clicks can't be tracked). Works inside the 24-hour customer service window."
+            : isQuickReply
+              ? `Up to ${MAX_QUICK_REPLY_BUTTONS} quick replies. The flow waits for the customer's tap and follows that button's path.`
+              : "Add quick-reply buttons (up to 3) or one website button."}
+        </p>
+      </div>
+    </>
   );
 }
 

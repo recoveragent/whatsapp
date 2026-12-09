@@ -1137,7 +1137,7 @@
       "entryNodeTitle": "Entry node:",
       "entryNodePlaceholder": "Pick the first node…",
       "nodesTitle": "Nodes ({count})",
-      "nodesEmpty": "Add a <strong>Start</strong> node, then a <strong>Send buttons</strong> node, then a <strong>Handoff</strong> — that's the welcome-menu shape from the brief.",
+      "nodesEmpty": "Add a <strong>Start</strong> node, then a <strong>Send message</strong> node with buttons, then a <strong>Handoff</strong> — that's the welcome-menu shape from the brief.",
       "addNode": "Add node",
       "setAsEntry": "Set as entry",
       "removeNode": "Remove node",
@@ -1223,11 +1223,11 @@
         },
         "send_message": {
           "label": "Send message",
-          "blurb": "Sends a WhatsApp text message"
+          "blurb": "Sends a WhatsApp message, with optional buttons"
         },
         "send_buttons": {
-          "label": "Send buttons",
-          "blurb": "Sends quick-reply buttons"
+          "label": "Send message",
+          "blurb": "Sends a message with quick-reply buttons"
         },
         "send_list": {
           "label": "Send list",
