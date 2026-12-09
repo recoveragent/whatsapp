@@ -130,11 +130,14 @@ export function Step2SelectAudience({
   // they survive stepping forward and back.
   const [pickedCsvName, setPickedCsvName] = useState<string | null>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
+  const [sheets, setSheets] = useState<{ name: string; csv: string }[]>([]);
+  const [selectedSheet, setSelectedSheet] = useState('');
+  const [loadingFile, setLoadingFile] = useState(false);
 
   const csvCount = audience.csvContacts?.length ?? 0;
   // Only meaningful while the rows it produced are still in play —
   // picking another audience type wipes `csvContacts`.
-  const csvFileName = csvCount > 0 ? pickedCsvName : null;
+  const csvFileName = pickedCsvName;
 
   // Tags are used both by the primary "Filter by Tags" audience type
   // AND by the exclude-list below — so always load once on mount.
@@ -210,28 +213,66 @@ export function Step2SelectAudience({
     fetchEstimatedCount();
   }, [fetchEstimatedCount]);
 
-  async function handleCsvChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const selected = e.target.files?.[0];
-    if (!selected) return;
-
-    const result = parseBroadcastCsv(await selected.text());
-
-    if (!result.ok) {
+  function selectSheet(name: string, availableSheets: { name: string; csv: string }[]) {
+    setSelectedSheet(name);
+    const sheet = availableSheets.find((item) => item.name === name);
+    const result = sheet && parseBroadcastCsv(sheet.csv);
+    if (!result || !result.ok) {
       toast.error(
-        result.error === 'missing_phone_column'
+        result && result.error === 'missing_phone_column'
           ? t('selectAudience.errorCsvMissingPhone')
           : t('selectAudience.errorCsvParse'),
       );
-      // Clear the input so re-picking the same corrected file still
-      // fires `change` (the browser suppresses it for an identical value).
-      e.target.value = '';
-      setPickedCsvName(null);
       onUpdate({ ...audience, csvContacts: undefined });
       return;
     }
-
-    setPickedCsvName(selected.name);
     onUpdate({ ...audience, csvContacts: result.contacts });
+  }
+
+  async function handleCsvChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const selected = e.target.files?.[0];
+    if (!selected) return;
+    e.target.value = '';
+    setLoadingFile(true);
+    setSheets([]);
+    setSelectedSheet('');
+    setPickedCsvName(selected.name);
+    onUpdate({ ...audience, csvContacts: undefined });
+
+    try {
+      if (/\.xlsx$/i.test(selected.name)) {
+        const ExcelJS = await import('exceljs');
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(await selected.arrayBuffer());
+        const availableSheets = workbook.worksheets.map((worksheet) => {
+          const lines: string[] = [];
+          worksheet.eachRow({ includeEmpty: true }, (row) => {
+            const cells: string[] = [];
+            for (let column = 1; column <= row.cellCount; column++) {
+              cells.push(`"${row.getCell(column).text.replace(/"/g, '""')}"`);
+            }
+            lines.push(cells.join(','));
+          });
+          return { name: worksheet.name, csv: lines.join('\n') };
+        });
+        if (!availableSheets.length) throw new Error('Empty workbook');
+        setSheets(availableSheets);
+        selectSheet(availableSheets[0].name, availableSheets);
+      } else {
+        const result = parseBroadcastCsv(await selected.text());
+        if (!result.ok) {
+          toast.error(result.error === 'missing_phone_column'
+            ? t('selectAudience.errorCsvMissingPhone')
+            : t('selectAudience.errorCsvParse'));
+          return;
+        }
+        onUpdate({ ...audience, csvContacts: result.contacts });
+      }
+    } catch {
+      toast.error(t('selectAudience.errorCsvParse'));
+    } finally {
+      setLoadingFile(false);
+    }
   }
 
   function toggleTag(tagId: string) {
@@ -324,6 +365,7 @@ export function Step2SelectAudience({
           return (
             <button
               key={option.type}
+              disabled={loadingFile}
               onClick={() =>
                 onUpdate({
                   ...audience,
@@ -511,6 +553,7 @@ export function Step2SelectAudience({
 
           <button
             type="button"
+            disabled={loadingFile}
             onClick={() => csvInputRef.current?.click()}
             className="group flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-muted/40 px-4 py-6 text-center transition-colors hover:border-primary/40 hover:bg-muted/70"
           >
@@ -531,10 +574,26 @@ export function Step2SelectAudience({
             )}
           </button>
 
+          {sheets.length > 0 && (
+            <div className="space-y-1">
+              <label htmlFor="broadcast-sheet" className="text-sm font-medium text-foreground">
+                {t('selectAudience.selectSheet')}
+              </label>
+              <select
+                id="broadcast-sheet"
+                value={selectedSheet}
+                onChange={(e) => selectSheet(e.target.value, sheets)}
+                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              >
+                {sheets.map((sheet) => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
+              </select>
+            </div>
+          )}
+
           <input
             ref={csvInputRef}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={handleCsvChange}
             className="hidden"
           />
@@ -666,7 +725,7 @@ export function Step2SelectAudience({
         </Button>
         <Button
           onClick={onNext}
-          disabled={!isValid}
+          disabled={!isValid || loadingFile}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}
