@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
@@ -76,7 +76,18 @@ export function Sidebar({
     isSuperAdminActing,
     isLeadGenBrand,
     isAiAgentsEnabled,
+    accountId,
   } = useAuth();
+  const [widgetAccountId, setWidgetAccountId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!accountId || !isAiAgentsEnabled) return;
+    const controller = new AbortController();
+    fetch("/api/website-widget", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => setWidgetAccountId(data?.settings?.enabled === true ? accountId : null))
+      .catch(() => { if (!controller.signal.aborted) setWidgetAccountId(null); });
+    return () => controller.abort();
+  }, [accountId, isAiAgentsEnabled]);
   const opsOnlyNav = isSuperAdmin && !isSuperAdminActing;
   const brandAdminId = pathname.match(/^\/admin\/brands\/([^/]+)\//)?.[1] ?? null;
   const templatesHref = brandAdminId
@@ -190,6 +201,9 @@ export function Sidebar({
                 collapsed={collapsed}
                 items={filterWorkspace(workspaceItems)}
                 pathname={pathname}
+                channel={searchParams.get("channel")}
+                showWebsite={!!accountId && isAiAgentsEnabled && widgetAccountId === accountId}
+                onNavigate={onClose}
                 totalUnread={totalUnread}
                 openInboxCount={openInboxCount}
                 t={t}
@@ -304,6 +318,9 @@ function NavSection({
   collapsed,
   totalUnread,
   openInboxCount,
+  channel,
+  showWebsite = false,
+  onNavigate,
   t,
 }: {
   label: string;
@@ -312,6 +329,9 @@ function NavSection({
   collapsed: boolean;
   totalUnread: number;
   openInboxCount: number;
+  channel?: string | null;
+  showWebsite?: boolean;
+  onNavigate?: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
   if (items.length === 0) return null;
@@ -332,8 +352,8 @@ function NavSection({
           const isInbox = item.href === "/inbox";
           const showUnreadDot = isInbox && totalUnread > 0 && !isActive;
           return (
+            <Fragment key={item.href}>
             <NavRow
-              key={item.href}
               href={item.href}
               label={item.label ?? t(item.labelKey!)}
               icon={item.icon}
@@ -344,6 +364,24 @@ function NavSection({
               badge={isInbox ? openInboxCount : 0}
               t={t}
             />
+            {isInbox && isActive && (
+              <li><ul className={cn("ml-6 mt-1 space-y-0.5 border-l border-sidebar-border pl-3", collapsed && "lg:ml-0 lg:border-0 lg:pl-0")}>
+                {[
+                  { label: "WhatsApp", href: "/inbox", selected: channel !== "instagram" && channel !== "website" },
+                  { label: "Instagram", href: "/inbox?channel=instagram", selected: channel === "instagram" },
+                  ...(showWebsite ? [{ label: "Website chats", href: "/inbox?channel=website", selected: channel === "website" }] : []),
+                ].map((entry) => (
+                  <li key={entry.href}>
+                    <Link href={entry.href} onClick={onNavigate} title={collapsed ? entry.label : undefined} aria-current={entry.selected ? "page" : undefined}
+                      className={cn("block rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-sidebar-accent/60", entry.selected && "bg-sidebar-accent font-medium text-sidebar-foreground", collapsed && "lg:px-0 lg:text-center")}>
+                      <span className={cn(collapsed && "lg:hidden")}>{entry.label}</span>
+                      {collapsed && <span className="hidden lg:inline">{entry.label === "Website chats" ? "W" : entry.label.slice(0, 2)}</span>}
+                    </Link>
+                  </li>
+                ))}
+              </ul></li>
+            )}
+            </Fragment>
           );
         })}
       </ul>
