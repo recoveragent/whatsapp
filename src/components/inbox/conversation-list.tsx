@@ -885,11 +885,21 @@ function ConversationItem({
     <button
       onClick={handleClick}
       className={cn(
-        'hover:bg-accent/50 flex w-full items-start gap-3 px-3 py-3 text-left transition-colors',
-        isActive && 'border-primary bg-primary/5 border-l-[3px]'
+        'flex w-full items-start gap-3 border-l-4 py-3 pr-3 pl-2 text-left transition-colors',
+        isActive
+          ? 'border-primary bg-primary/15 hover:bg-primary/20'
+          : 'hover:bg-accent/50 border-transparent'
       )}
+      aria-current={isActive ? 'true' : undefined}
     >
-      <div className="bg-muted text-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium">
+      <div
+        className={cn(
+          'flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium',
+          isActive
+            ? 'bg-primary text-primary-foreground'
+            : 'bg-muted text-foreground'
+        )}
+      >
         {contact?.avatar_url ? (
           <img
             src={contact.avatar_url}
@@ -903,7 +913,12 @@ function ConversationItem({
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-foreground truncate text-sm font-medium">
+          <span
+            className={cn(
+              'text-foreground truncate text-sm',
+              isActive ? 'font-semibold' : 'font-medium'
+            )}
+          >
             {displayName}
           </span>
           <span className="text-muted-foreground shrink-0 text-[10px]">
