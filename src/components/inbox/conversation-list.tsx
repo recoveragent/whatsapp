@@ -132,7 +132,6 @@ export function ConversationList({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   const [whatsappNumbers, setWhatsappNumbers] = useState<
     WhatsAppNumberOption[]
   >([]);
@@ -407,15 +406,6 @@ export function ConversationList({
     });
   }, []);
 
-  const companies = useMemo(() => {
-    const set = new Set<string>();
-    for (const c of conversations) {
-      const co = c.contact?.company?.trim();
-      if (co) set.add(co);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [conversations]);
-
   const tagsById = useMemo(() => {
     const m = new Map<string, Tag>();
     for (const tag of tags) m.set(tag.id, tag);
@@ -444,11 +434,11 @@ export function ConversationList({
       );
     }
 
-    if (selectedTagIds.length > 0 || selectedCompany !== null) {
+    if (selectedTagIds.length > 0) {
       result = result.filter((c) =>
         matchesContactFilters(c, {
           tagIds: selectedTagIds,
-          company: selectedCompany,
+          company: null,
         })
       );
     }
@@ -471,7 +461,6 @@ export function ConversationList({
     search,
     sort,
     selectedTagIds,
-    selectedCompany,
     whatsappNumbers.length,
     selectedWhatsappIds,
   ]);
@@ -479,7 +468,6 @@ export function ConversationList({
   const canRefillPage =
     !search.trim() &&
     selectedTagIds.length === 0 &&
-    selectedCompany === null &&
     (whatsappNumbers.length < 2 ||
       selectedWhatsappIds.length === whatsappNumbers.length);
 
@@ -523,11 +511,9 @@ export function ConversationList({
 
   const clearContactFilters = useCallback(() => {
     setSelectedTagIds([]);
-    setSelectedCompany(null);
   }, []);
 
-  const hasContactFilters =
-    selectedTagIds.length > 0 || selectedCompany !== null;
+  const hasContactFilters = selectedTagIds.length > 0;
 
   const handleSearchChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -641,7 +627,7 @@ export function ConversationList({
         {!searchInTopBar && searchField}
 
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          <div className="flex min-w-0 flex-1 items-center gap-1">
             <div className="bg-muted flex shrink-0 items-center rounded-md p-0.5">
               {PRIMARY_FILTERS.map((opt) => (
                 <button
@@ -736,54 +722,6 @@ export function ConversationList({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-
-            {companies.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  className={cn(
-                    'hover:bg-muted inline-flex h-7 max-w-40 items-center justify-center gap-1 rounded-md px-2 text-xs',
-                    selectedCompany
-                      ? 'text-primary'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  <span className="truncate">
-                    {selectedCompany ?? t('company')}
-                  </span>
-                  <ChevronDown className="h-3 w-3 shrink-0" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  className="border-border bg-popover max-h-64 w-56"
-                >
-                  <DropdownMenuItem
-                    onClick={() => setSelectedCompany(null)}
-                    className={cn(
-                      'text-sm',
-                      selectedCompany === null
-                        ? 'text-primary'
-                        : 'text-popover-foreground'
-                    )}
-                  >
-                    {t('allCompanies')}
-                  </DropdownMenuItem>
-                  {companies.map((co) => (
-                    <DropdownMenuItem
-                      key={co}
-                      onClick={() => setSelectedCompany(co)}
-                      className={cn(
-                        'text-sm',
-                        selectedCompany === co
-                          ? 'text-primary'
-                          : 'text-popover-foreground'
-                      )}
-                    >
-                      <span className="truncate">{co}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
           </div>
 
           <DropdownMenu>
@@ -836,15 +774,6 @@ export function ConversationList({
                 </button>
               );
             })}
-            {selectedCompany && (
-              <button
-                onClick={() => setSelectedCompany(null)}
-                className="bg-muted text-foreground hover:bg-muted/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]"
-              >
-                <span className="max-w-24 truncate">{selectedCompany}</span>
-                <X className="h-3 w-3" />
-              </button>
-            )}
             <button
               onClick={clearContactFilters}
               className="text-muted-foreground hover:text-foreground px-1 text-[11px]"
