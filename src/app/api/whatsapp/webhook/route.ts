@@ -1116,21 +1116,32 @@ async function processMessage(
     })
     if (
       dispatched.matched > 0 &&
-      (triggerType === 'new_message_received' || triggerType === 'keyword_match')
+      (triggerType === 'new_message_received' ||
+        triggerType === 'keyword_match' ||
+        triggerType === 'interactive_reply')
     ) {
       messageAutomationMatched = true
     }
   }
 
-  // AI auto-reply. Runs only for plain-text inbound the deterministic
-  // flow runner did NOT consume (flows win over the LLM), and only when
-  // the account has enabled it. Awaited inside `after()` (same reason as
-  // the webhook dispatch below); `dispatchInboundToAiReply` owns its
-  // eligibility gates + try/catch and never throws.
+  // AI auto-reply. Runs only for inbound the deterministic flow runner
+  // did NOT consume (flows win over the LLM) and no auto-responder
+  // handled, and only when the account has enabled it. Awaited inside
+  // `after()` (same reason as the webhook dispatch below);
+  // `dispatchInboundToAiReply` owns its eligibility gates + try/catch and
+  // never throws.
+  //
+  // Taps on our own interactive messages (button/list replies) belong to
+  // the Flow or automation that sent the menu, so the AI stays out. A
+  // quick-reply tap on a TEMPLATE (`type: 'button'`, e.g. "Start Free
+  // Trial" on a broadcast) is different: when no Flow or automation
+  // picked it up, nothing else will answer, so the AI treats the label
+  // as what the customer said rather than leaving them unanswered.
+  const unhandledTemplateButtonTap = message.type === 'button'
   if (
     !flowConsumed &&
     !messageAutomationMatched &&
-    !interactiveReplyId &&
+    (!interactiveReplyId || unhandledTemplateButtonTap) &&
     inboundText.trim()
   ) {
     await dispatchInboundToAiReply({

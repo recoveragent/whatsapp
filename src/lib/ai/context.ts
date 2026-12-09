@@ -16,7 +16,7 @@ interface DbMessage {
 }
 
 /**
- * Fetch the last N text/interactive messages of a conversation and map them to the
+ * Fetch the last N text/interactive/template/button messages of a conversation and map them to the
  * provider-neutral chat shape. Customer messages become `user`; agent
  * and bot messages become `assistant`. Include button prompts and taps so
  * a short answer such as "Yes" retains its question and answer choices.
@@ -33,7 +33,10 @@ export async function buildConversationContext(
     .from('messages')
     .select('sender_type, content_text, interactive_payload, content_payload')
     .eq('conversation_id', conversationId)
-    .in('content_type', ['text', 'interactive'])
+    // `template` keeps a broadcast's text in view and `button` is the
+    // customer's quick-reply tap on it, so a "Start Free Trial" tap is
+    // answered in light of the message it replies to.
+    .in('content_type', ['text', 'interactive', 'template', 'button'])
     .order('created_at', { ascending: false })
     .limit(limit);
 

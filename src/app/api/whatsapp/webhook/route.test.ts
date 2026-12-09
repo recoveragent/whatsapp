@@ -465,8 +465,40 @@ describe('inbound webhook: template quick-reply buttons (#478)', () => {
       (call) => (call[0] as { triggerType: string }).triggerType,
     )
     expect(triggers).toContain('interactive_reply')
-    // The AI auto-reply must stay out of it — a button tap is not a
-    // free-text question.
+  })
+
+  it('lets the AI agent answer a tap no flow or automation handled', async () => {
+    await runWebhook(templateButtonTap)
+    expect(h.dispatchInboundToAiReply).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the AI agent out when a flow consumed the tap', async () => {
+    h.dispatchInboundToFlows.mockResolvedValue({ consumed: true })
+    await runWebhook(templateButtonTap)
+    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+  })
+
+  it('keeps the AI agent out when an interactive_reply automation matched', async () => {
+    h.runAutomationsForTrigger.mockImplementation(
+      async (input: { triggerType: string }) => ({
+        matched: input.triggerType === 'interactive_reply' ? 1 : 0,
+      }),
+    )
+    await runWebhook(templateButtonTap)
+    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+  })
+
+  it('still keeps the AI agent out of taps on our own interactive menus', async () => {
+    await runWebhook({
+      id: 'wamid.INT1',
+      from: '15551230000',
+      timestamp: '1700000000',
+      type: 'interactive',
+      interactive: {
+        type: 'button_reply',
+        button_reply: { id: 'menu_track', title: 'Track order' },
+      },
+    })
     expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
   })
 

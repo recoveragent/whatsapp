@@ -4,12 +4,15 @@ import { buildConversationContext } from './context';
 
 /** Minimal fake matching the query chain in buildConversationContext:
  *  from().select().eq().eq().order().limit() → { data, error }. */
-function fakeDb(rows: unknown[]): SupabaseClient {
+function fakeDb(rows: unknown[], inCalls: unknown[][] = []): SupabaseClient {
   const chain = {
     from: () => chain,
     select: () => chain,
     eq: () => chain,
-    in: () => chain,
+    in: (...args: unknown[]) => {
+      inCalls.push(args);
+      return chain;
+    },
     order: () => chain,
     limit: () => Promise.resolve({ data: rows, error: null }),
   };
@@ -17,6 +20,28 @@ function fakeDb(rows: unknown[]): SupabaseClient {
 }
 
 describe('buildConversationContext', () => {
+  it('includes broadcast templates and the quick-reply taps on them', async () => {
+    const inCalls: unknown[][] = [];
+    const out = await buildConversationContext(
+      fakeDb(
+        [
+          { sender_type: 'customer', content_text: 'Start Free Trial' },
+          { sender_type: 'bot', content_text: 'Still losing revenue to RTOs?' },
+        ],
+        inCalls
+      ),
+      'conv-1'
+    );
+    expect(inCalls).toContainEqual([
+      'content_type',
+      expect.arrayContaining(['text', 'interactive', 'template', 'button']),
+    ]);
+    expect(out).toEqual([
+      { role: 'assistant', content: 'Still losing revenue to RTOs?' },
+      { role: 'user', content: 'Start Free Trial' },
+    ]);
+  });
+
   it('keeps the button question and options before the customer selection', async () => {
     const out = await buildConversationContext(
       fakeDb([
