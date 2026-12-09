@@ -33,6 +33,7 @@
  * implicit-delete affordance that's easier to trip accidentally.
  */
 
+import { buttonRoutesFromConfig } from "@/lib/flows/template-response-trigger";
 import {
   createContext,
   useCallback,
@@ -576,6 +577,10 @@ export function FlowEditorProvider({
         for (const [status, next] of Object.entries(routes)) {
           if (next === oldKey) routes[status] = newKey;
         }
+        const buttonRoutes = { ...buttonRoutesFromConfig(s.trigger_config) };
+        for (const [label, next] of Object.entries(buttonRoutes)) {
+          if (next === oldKey) buttonRoutes[label] = newKey;
+        }
 
         return {
           ...s,
@@ -584,6 +589,10 @@ export function FlowEditorProvider({
           trigger_config: {
             ...s.trigger_config,
             shipment_routes: routes,
+            ...(Object.keys(buttonRoutes).length > 0 ||
+            s.trigger_config.button_routes
+              ? { button_routes: buttonRoutes }
+              : {}),
           },
         };
       });
@@ -718,6 +727,10 @@ export function FlowEditorProvider({
         for (const [status, next] of Object.entries(routes)) {
           if (next === key) delete routes[status];
         }
+        const buttonRoutes = { ...buttonRoutesFromConfig(s.trigger_config) };
+        for (const [label, next] of Object.entries(buttonRoutes)) {
+          if (next === key) delete buttonRoutes[label];
+        }
         return {
           ...s,
           nodes: unlinkNodeReferences(
@@ -728,6 +741,10 @@ export function FlowEditorProvider({
           trigger_config: {
             ...s.trigger_config,
             shipment_routes: routes,
+            ...(Object.keys(buttonRoutes).length > 0 ||
+            s.trigger_config.button_routes
+              ? { button_routes: buttonRoutes }
+              : {}),
           },
         };
       });

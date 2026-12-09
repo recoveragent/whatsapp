@@ -2,6 +2,7 @@ import { executeCheckoutRecovery } from './execute-checkout-recovery';
 import {
   matchesTemplateResponseTrigger,
   parseTemplateResponseConfig,
+  resolveTemplateResponseStartKey,
 } from './template-response-trigger';
 import { assertNoOrderSinceRecoveryStarted, confirmRecoveryCod, RecoveryAlreadyOrderedError } from '@/lib/shopify/recovery-orders';
 import { withoutVariableFallbacks } from './variable-fallback';
@@ -2228,6 +2229,22 @@ async function startNewRun(
     };
   }
 
+  // A template-response flow can branch per button: start on the tapped
+  // button's node rather than the shared entry node.
+  const startKey =
+    flow.trigger_type === "template_response" &&
+    input.message.kind === "interactive_reply"
+      ? resolveTemplateResponseStartKey({
+          entry_node_id: flow.entry_node_id,
+          trigger_config: flow.trigger_config as Record<string, unknown>,
+          reply_id: input.message.reply_id,
+          reply_title: input.message.reply_title,
+        })
+      : flow.entry_node_id;
+  if (!startKey || !nodes.has(startKey)) {
+    return { consumed: false, outcome: "no_match" };
+  }
+
   const { data: inserted, error: insErr } = await db
     .from("flow_runs")
     .insert({
@@ -2237,7 +2254,7 @@ async function startNewRun(
       contact_id: input.contactId,
       conversation_id: input.conversationId,
       status: "active",
-      current_node_key: flow.entry_node_id,
+      current_node_key: startKey,
       external_idempotency_key: idempotencyKey,
     })
     .select("*")
@@ -2264,7 +2281,7 @@ async function startNewRun(
     return { consumed: false, outcome: "no_match" };
   }
   const run = inserted as FlowRunRow;
-  await logEvent(db, run.id, "started", flow.entry_node_id, {
+  await logEvent(db, run.id, "started", startKey, {
     flow_id: flow.id,
     trigger_type: flow.trigger_type,
     meta_message_id: input.message.meta_message_id,
@@ -2286,7 +2303,7 @@ async function startNewRun(
   }
 
   // Run the advance loop starting from the entry node.
-  const outcome = await advanceFromNodeKey(db, run, flow.entry_node_id!, nodes);
+  const outcome = await advanceFromNodeKey(db, run, startKey, nodes);
   return {
     consumed: true,
     flow_run_id: run.id,

@@ -355,6 +355,26 @@ describe("dispatchInboundToFlows — template_response trigger", () => {
     expect(runs[0]!.row.flow_id).toBe("flow-template");
   });
 
+  it("starts on the tapped button's own branch", async () => {
+    h.state.flows = [
+      {
+        ...TEMPLATE_FLOW,
+        trigger_config: {
+          template_name: "promo_offer",
+          buttons: ["Order status", "Talk to us"],
+          button_routes: { "Order status": "greet", "Talk to us": "start" },
+        },
+        entry_node_id: "start",
+      },
+    ];
+
+    await dispatch(templateTap);
+
+    const runs = startedRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.row.current_node_key).toBe("greet");
+  });
+
   it("falls through to the keyword flow for a different template", async () => {
     h.state.flows = [KEYWORD_FLOW, TEMPLATE_FLOW];
 

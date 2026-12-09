@@ -822,3 +822,34 @@ describe("validateFlowForActivation — WooCommerce payment method", () => {
     ]);
   });
 });
+
+describe("validateFlowForActivation — template response button branches", () => {
+  const flow = (button_routes: Record<string, string>) => ({
+    ...validFlow,
+    trigger_type: "template_response" as const,
+    trigger_config: {
+      template_name: "lead_reactivation",
+      buttons: ["Start Free Trial", "Book a demo call"],
+      button_routes,
+    },
+    entry_node_id: "start",
+  });
+  const errors = (issues: ReturnType<typeof validateFlowForActivation>) =>
+    issues.filter((i) => i.severity === "error" && i.field?.startsWith("trigger_config.button_routes"));
+
+  it("accepts every button connected to an existing node", () => {
+    expect(
+      errors(validateFlowForActivation(flow({ "Start Free Trial": "start", "Book a demo call": "ho" }), validNodes)),
+    ).toEqual([]);
+  });
+
+  it("flags an unconnected button and a missing target", () => {
+    const issues = errors(
+      validateFlowForActivation(flow({ "Start Free Trial": "nope" }), validNodes),
+    );
+    expect(issues.map((i) => i.message)).toEqual([
+      'The "Start Free Trial" button is connected to a missing node "nope".',
+      'Connect a node for the "Book a demo call" button.',
+    ]);
+  });
+});

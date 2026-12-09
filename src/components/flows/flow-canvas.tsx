@@ -37,6 +37,10 @@
  * list view reads.
  */
 
+import {
+  buttonLabelFromHandle,
+  buttonRoutesFromConfig,
+} from "@/lib/flows/template-response-trigger";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyEdgeChanges,
@@ -210,6 +214,17 @@ function patchTriggerConnection(
   if (handle === "next") {
     return { ...s, entry_node_id: target || null };
   }
+  const button = buttonLabelFromHandle(handle);
+  if (button) {
+    const routes = { ...buttonRoutesFromConfig(s.trigger_config) };
+    if (target) routes[button] = target;
+    else delete routes[button];
+    return {
+      ...s,
+      entry_node_id: target ? (s.entry_node_id ?? target) : s.entry_node_id,
+      trigger_config: { ...s.trigger_config, button_routes: routes },
+    };
+  }
   const status = shipmentStatusFromHandle(handle);
   if (!status) return s;
   const routes = { ...shipmentRoutesFromConfig(s.trigger_config) };
@@ -228,13 +243,19 @@ function triggerConnections(
 ): Array<{ handle: string; label: string; target: string | null }> {
   const slots = triggerOutgoingSlots(triggerType, config);
   const routes = shipmentRoutesFromConfig(config);
+  const buttonRoutes = buttonRoutesFromConfig(config);
   const selected = slots.filter((s) => s.id !== "next");
   return slots.map((slot) => {
     if (slot.id === "next") {
       return { handle: slot.id, label: slot.label, target: entryNodeId };
     }
-    const status = shipmentStatusFromHandle(slot.id);
-    const routed = status ? routes[status] : null;
+    const button = buttonLabelFromHandle(slot.id);
+    const status = button ? null : shipmentStatusFromHandle(slot.id);
+    const routed = button
+      ? buttonRoutes[button]
+      : status
+        ? routes[status]
+        : null;
     const fallback =
       selected.length === 1 ? entryNodeId : null;
     return {

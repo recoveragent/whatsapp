@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  buttonHandleId,
+  buttonLabelFromHandle,
+  buttonRoutesFromConfig,
+  resolveTemplateResponseStartKey,
   matchesTemplateResponseTrigger,
   parseTemplateResponseConfig,
   summarizeTemplateResponseTrigger,
@@ -92,5 +96,45 @@ describe('parse / summarize', () => {
     expect(summarizeTemplateResponseTrigger({ template_name: 't', buttons: ['Yes'] })).toBe(
       't · Yes',
     )
+  })
+})
+
+describe('per-button branches', () => {
+  const config = {
+    template_name: 'lead_reactivation',
+    buttons: ['Start Free Trial', 'Book a demo call'],
+    button_routes: { 'Start Free Trial': 'trial_reply', 'Book a demo call': 'demo_reply' },
+  }
+
+  it('round-trips handle ids', () => {
+    expect(buttonLabelFromHandle(buttonHandleId('Book a demo call'))).toBe('Book a demo call')
+    expect(buttonLabelFromHandle('shipment:delivered')).toBeNull()
+  })
+
+  it('starts each button on its own node', () => {
+    const start = (label: string) =>
+      resolveTemplateResponseStartKey({
+        entry_node_id: 'trial_reply',
+        trigger_config: config,
+        reply_id: label,
+        reply_title: label,
+      })
+    expect(start('Start Free Trial')).toBe('trial_reply')
+    expect(start('book a demo call')).toBe('demo_reply')
+  })
+
+  it('falls back to the entry node for an unrouted button', () => {
+    expect(
+      resolveTemplateResponseStartKey({
+        entry_node_id: 'shared',
+        trigger_config: { template_name: 't', buttons: [] },
+        reply_id: 'Yes',
+        reply_title: 'Yes',
+      }),
+    ).toBe('shared')
+  })
+
+  it('ignores malformed routes', () => {
+    expect(buttonRoutesFromConfig({ button_routes: { a: '', b: 3, ' c ': 'n' } })).toEqual({ c: 'n' })
   })
 })
