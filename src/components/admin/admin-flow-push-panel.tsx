@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Globe,
   Loader2,
+  Pencil,
   Save,
   Trash2,
   Workflow,
@@ -33,6 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useAuth } from '@/hooks/use-auth';
+import { useRouter } from 'next/navigation';
 import type { AdminFlowPresetView } from '@/lib/flows/admin-flow-preset-store';
 import { slugifyFlowPresetName } from '@/lib/flows/clone-flow-snapshot';
 import { cn } from '@/lib/utils';
@@ -66,6 +68,7 @@ function humanizeTrigger(type: string): string {
 
 export function AdminFlowPushPanel() {
   const { isSuperAdmin, refreshProfile } = useAuth();
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [brands, setBrands] = useState<BrandFlowOption[]>([]);
   const [presets, setPresets] = useState<AdminFlowPresetView[]>([]);
@@ -409,6 +412,11 @@ export function AdminFlowPushPanel() {
                           </p>
                         ) : null}
                       </button>
+                      <Button type="button" variant="ghost" size="icon"
+                        className="size-8 shrink-0" aria-label={`Edit ${preset.title}`}
+                        onClick={() => router.push(`/admin/flows/${encodeURIComponent(preset.slug)}`)}>
+                        <Pencil className="size-4" />
+                      </Button>
                       <Button
                         type="button"
                         variant="ghost"

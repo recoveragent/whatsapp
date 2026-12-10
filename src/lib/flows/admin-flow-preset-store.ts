@@ -110,9 +110,6 @@ export async function getAdminFlowPresetSnapshot(
   organizationId: string,
   slug: string,
 ): Promise<FlowSnapshot | null> {
-  const builtin = getBuiltinAdminFlowPresetSnapshot(slug);
-  if (builtin) return builtin;
-
   const { data, error } = await supabase
     .from('admin_flow_presets')
     .select('payload')
@@ -121,7 +118,7 @@ export async function getAdminFlowPresetSnapshot(
     .maybeSingle();
 
   if (error) throw error;
-  if (!data) return null;
+  if (!data) return getBuiltinAdminFlowPresetSnapshot(slug);
   return parseSnapshot(data.payload);
 }
 

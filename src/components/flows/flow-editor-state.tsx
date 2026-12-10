@@ -334,12 +334,14 @@ interface ProviderProps {
   initialFlow: FlowRow;
   initialNodes: FlowNodeRow[];
   children: ReactNode;
+  saveUrl?: string;
 }
 
 export function FlowEditorProvider({
   initialFlow,
   initialNodes,
   children,
+  saveUrl,
 }: ProviderProps) {
   const router = useRouter();
   const t = useTranslations("Flows.editorState");
@@ -449,7 +451,7 @@ export function FlowEditorProvider({
   const save = useCallback(async (): Promise<boolean> => {
     setSaving(true);
     try {
-      const res = await fetch(`/api/flows/${initialFlow.id}`, {
+      const res = await fetch(saveUrl ?? `/api/flows/${initialFlow.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -482,7 +484,7 @@ export function FlowEditorProvider({
     } finally {
       setSaving(false);
     }
-  }, [initialFlow.id, state, t]);
+  }, [initialFlow.id, saveUrl, state, t]);
 
   // ---- Activate / Pause / Archive ----
   const setStatus = useCallback(
