@@ -33,7 +33,7 @@ export default function GlobalFlowEditor() {
     return () => { cancelled = true; };
   }, [slug]);
   if (error) return <p className="p-6">{error}</p>;
-  if (!snapshot) return <p className="p-6">Loading global flow…</p>;
+  if (!snapshot) return <p className="p-6">Loading global flowâ€¦</p>;
   const flow = { ...snapshot, id: slug, status: "draft", execution_count: 0 } as unknown as FlowRow;
   const nodes = snapshot.nodes as FlowNodeRow[];
   return <FlowEditorProvider initialFlow={flow} initialNodes={nodes} saveUrl={`/api/admin/flows/presets/${encodeURIComponent(slug)}`}>
