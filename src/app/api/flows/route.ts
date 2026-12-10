@@ -3,13 +3,13 @@ import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { accountIsLeadGen } from '@/lib/auth/brand-accounts'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { getFlowTemplate } from '@/lib/flows/templates'
+import { getAdminFlowPresetSnapshot } from '@/lib/flows/admin-flow-preset-store'
+import { insertFlowFromSnapshot } from '@/lib/flows/clone-flow-snapshot'
 import { mergeAbandonedCheckoutSkipTriggerConfig } from '@/lib/flows/abandoned-checkout-skip-recent-order'
 import { ensureFlowWebhookConfig } from '@/lib/flows/webhook-config'
 import { defaultCheckoutAppTriggerConfig } from '@/lib/flows/checkout-app-webhook'
 import { ensureGoogleSheetRowConfig } from '@/lib/google-sheets/trigger-config'
 import {
-  defaultShopifyCheckoutAbandonedTriggerConfig,
   type FlowTriggerType,
 } from '@/lib/flows/trigger-types'
 
@@ -94,66 +94,24 @@ export async function POST(request: Request) {
 
   // -------- Template clone path --------
   if (body.template_slug) {
-    const template = getFlowTemplate(body.template_slug)
-    if (!template) {
-      return NextResponse.json(
-        { error: `Unknown template_slug "${body.template_slug}"` },
-        { status: 400 },
-      )
-    }
-    // Shopify-triggered templates get the same trigger defaults as a
-    // flow created from scratch with that trigger.
-    const templateTriggerConfig =
-      template.trigger_type === 'shopify_checkout_abandoned'
-        ? mergeAbandonedCheckoutSkipTriggerConfig(
-            {
-              ...defaultShopifyCheckoutAbandonedTriggerConfig(),
-              ...template.trigger_config,
-            },
-            template.trigger_config as Record<string, unknown>,
-          )
-        : template.trigger_config
-    const { data: flow, error: flowErr } = await admin
-      .from('flows')
-      .insert({
-        user_id: userId,
-        account_id: accountId,
-        name: body.name?.trim() || template.name,
-        description: template.description,
-        status: 'draft',
-        trigger_type: template.trigger_type,
-        trigger_config: templateTriggerConfig,
-        entry_node_id: template.entry_node_id,
-      })
-      .select()
-      .single()
-    if (flowErr || !flow) {
-      return NextResponse.json(
-        { error: flowErr?.message ?? 'flow insert failed' },
-        { status: 500 },
-      )
-    }
-    if (template.nodes.length > 0) {
-      const { error: nodesErr } = await admin.from('flow_nodes').insert(
-        template.nodes.map((n) => ({
-          flow_id: flow.id,
-          node_key: n.node_key,
-          node_type: n.node_type,
-          config: n.config,
-        })),
-      )
-      if (nodesErr) {
-        // Roll back the parent flow so a half-cloned template doesn't
-        // sit as an empty draft. CASCADE on flow_id removes the
-        // (probably zero) nodes too.
-        await admin.from('flows').delete().eq('id', flow.id)
-        return NextResponse.json(
-          { error: nodesErr.message },
-          { status: 500 },
-        )
+    try {
+      const { data: account, error } = await admin.from('accounts')
+        .select('organization_id').eq('id', accountId).single()
+      if (error) throw error
+      const snapshot = account.organization_id
+        ? await getAdminFlowPresetSnapshot(admin, account.organization_id, body.template_slug)
+        : null
+      if (!snapshot) {
+        return NextResponse.json({ error: 'Global flow not found' }, { status: 404 })
       }
+      if (snapshot.trigger_type === 'google_sheet_row' && !(await accountIsLeadGen(supabase, accountId))) {
+        return NextResponse.json({ error: 'Google Sheet triggers are only available for lead generation brands' }, { status: 403 })
+      }
+      const flow = await insertFlowFromSnapshot(admin, { accountId, userId, snapshot, name: body.name })
+      return NextResponse.json({ flow }, { status: 201 })
+    } catch (err) {
+      return toErrorResponse(err)
     }
-    return NextResponse.json({ flow }, { status: 201 })
   }
 
   // -------- Plain (empty) create path --------

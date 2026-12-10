@@ -15,11 +15,8 @@ import {
   PlayCircle,
   PauseCircle,
   Archive,
-  HelpCircle,
-  UserPlus,
-  FileText,
   ClipboardList,
-  Bot,
+  FileText,
   ChevronDown,
 } from "lucide-react";
 
@@ -76,17 +73,9 @@ interface TemplateSummary {
   slug: string;
   name: string;
   description: string;
-  icon: "MessageSquare" | "HelpCircle" | "UserPlus" | "Bot";
   trigger_type: string;
   node_count: number;
 }
-
-const TEMPLATE_ICONS = {
-  MessageSquare,
-  HelpCircle,
-  UserPlus,
-  Bot,
-} as const;
 
 export default function FlowsPage() {
   const router = useRouter();
@@ -320,7 +309,6 @@ export default function FlowsPage() {
               </summary>
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {templates.map((template) => {
-                  const Icon = TEMPLATE_ICONS[template.icon] ?? FileText;
                   return (
                     <button
                       key={template.slug}
@@ -329,7 +317,7 @@ export default function FlowsPage() {
                       disabled={creating}
                       className="flex flex-col gap-2.5 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:border-primary/40 hover:bg-muted disabled:opacity-50"
                     >
-                      <Icon className="h-5 w-5 text-primary" />
+                      <Workflow className="h-5 w-5 text-primary" />
                       <span className="text-sm font-semibold text-popover-foreground">
                         {template.name}
                       </span>
