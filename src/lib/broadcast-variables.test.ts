@@ -167,3 +167,12 @@ describe('CSV column variables', () => {
     expect(resolveVariable(mapping, contact({ name: 'Saved' }), undefined, { order: '' })).toBe('unknown');
   });
 });
+
+describe('Shopify variables', () => {
+  it('uses each contact’s latest order value and falls back when missing', () => {
+    const mapping = { type: 'shopify' as const, value: 'order_number', fallback: 'your order' };
+    expect(resolveVariable(mapping, contact(), undefined, undefined, { order_number: '#123' })).toBe('#123');
+    expect(resolveVariable(mapping, contact(), undefined, undefined, { order_number: null })).toBe('your order');
+    expect(resolveVariable(mapping, contact())).toBe('your order');
+  });
+});

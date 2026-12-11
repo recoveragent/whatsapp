@@ -20,7 +20,7 @@ import { interpolateTemplateString } from '@/lib/flows/template-interpolate';
  * message, and that recipient is marked failed. Ignored for `static`.
  */
 export type VariableMapping = {
-  type: 'static' | 'field' | 'custom_field' | 'csv_column';
+  type: 'static' | 'field' | 'custom_field' | 'csv_column' | 'shopify';
   value: string;
   fallback?: string;
   /** Legacy attribute-selector mappings; new fallbacks use text with tokens. */
@@ -60,7 +60,8 @@ export function resolveVariable(
   mapping: VariableMapping,
   contact: Contact,
   customValues?: Map<string, string>,
-  csvColumns?: Record<string, string>
+  csvColumns?: Record<string, string>,
+  shopifyValues?: Record<string, string | null>
 ): string {
   if (mapping.type === 'static') return mapping.value;
 
@@ -75,6 +76,8 @@ export function resolveVariable(
     raw = fieldMap[mapping.value];
   } else if (mapping.type === 'csv_column') {
     raw = csvColumns?.[mapping.value];
+  } else if (mapping.type === 'shopify') {
+    raw = shopifyValues?.[mapping.value] ?? undefined;
   } else {
     raw = customValues?.get(mapping.value);
   }
@@ -100,7 +103,8 @@ export function resolveVariables(
   variables: Record<string, VariableMapping>,
   contact: Contact,
   customValues?: Map<string, string>,
-  csvColumns?: Record<string, string>
+  csvColumns?: Record<string, string>,
+  shopifyValues?: Record<string, string | null>
 ): string[] {
   // Keys are typically "1","2",... — numeric-aware sort keeps
   // {{1}} before {{10}}.
@@ -112,6 +116,6 @@ export function resolveVariables(
   });
 
   return keys.map((key) =>
-    resolveVariable(variables[key], contact, customValues, csvColumns)
+    resolveVariable(variables[key], contact, customValues, csvColumns, shopifyValues)
   );
 }

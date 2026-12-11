@@ -12,7 +12,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2, Upload } from 'lucide-react';
+import { toast } from 'sonner';
+import { MEDIA_MAX_BYTES_BY_KIND, uploadAccountMedia } from '@/lib/storage/upload-media';
 import { normalizeTemplateButtons } from '@/lib/flows/template-buttons';
 import {
   resolveVariable,
@@ -30,6 +32,8 @@ import {
 } from '@/lib/flows/variable-fallback';
 import { TemplateVariablePicker } from '@/components/shared/template-variable-picker';
 import { templateVariableGroupsForAutomation } from '@/lib/flows/template-variables';
+import { useAuth } from '@/hooks/use-auth';
+import { fetchShopifyBroadcastValues, SHOPIFY_BROADCAST_FIELDS, type ShopifyBroadcastValues } from '@/lib/shopify/broadcast-variables';
 
 type VariableType = VariableMapping['type'];
 
@@ -190,6 +194,9 @@ export function Step3Personalize({
   onBack,
 }: Step3Props) {
   const t = useTranslations('Broadcasts.wizard');
+  const { accountId } = useAuth();
+  const [shopifyConnected, setShopifyConnected] = useState(false);
+  const [shopifyPreview, setShopifyPreview] = useState<ShopifyBroadcastValues>();
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
   const [firstContact, setFirstContact] = useState<Contact | null>(null);
@@ -197,6 +204,50 @@ export function Step3Personalize({
     Map<string, string>
   >(new Map());
   const [loadingPreview, setLoadingPreview] = useState(true);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setShopifyConnected(false);
+    if (accountId) void fetch('/api/shopify/connection', { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data: { connected?: boolean } | null) => { if (!cancelled) setShopifyConnected(data?.connected === true); })
+      .catch(() => { if (!cancelled) setShopifyConnected(false); });
+    return () => { cancelled = true; };
+  }, [accountId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setShopifyPreview(undefined);
+    if (shopifyConnected && accountId && firstContact) {
+      void fetchShopifyBroadcastValues(createClient(), accountId, [firstContact.id])
+        .then((values) => { if (!cancelled) setShopifyPreview(values.get(firstContact.id)); })
+        .catch(() => { if (!cancelled) setShopifyPreview(undefined); });
+    }
+    return () => { cancelled = true; };
+  }, [shopifyConnected, accountId, firstContact]);
+
+  async function uploadHeaderImage(file: File) {
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      toast.error('Choose a JPEG or PNG image.');
+      return;
+    }
+    if (file.size > MEDIA_MAX_BYTES_BY_KIND.image) {
+      toast.error('Image must be 5 MB or smaller.');
+      return;
+    }
+    setUploadingImage(true);
+    try {
+      const { publicUrl } = await uploadAccountMedia('chat-media', file);
+      onHeaderMediaUrlChange(publicUrl);
+      toast.success('Image uploaded');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Image upload failed');
+    } finally {
+      setUploadingImage(false);
+    }
+  }
 
   // Load user's custom fields + a representative contact for the
   // live preview. Fall back to sample data if no contacts exist yet.
@@ -329,7 +380,7 @@ export function Step3Personalize({
       // that still resolves empty stays visible as {{N}} — that contact
       // would be rejected by Meta.
       const resolved = mapping?.value
-        ? resolveVariable(mapping, contact, customValues, csvContacts?.[0]?.columns)
+        ? resolveVariable(mapping, contact, customValues, csvContacts?.[0]?.columns, shopifyPreview)
         : '';
       text = text.replaceAll(placeholder, resolved || placeholder);
     }
@@ -341,6 +392,7 @@ export function Step3Personalize({
     firstContact,
     firstContactCustomValues,
     csvContacts,
+    shopifyPreview,
   ]);
 
   const previewLabel = csvContacts?.length
@@ -371,11 +423,33 @@ export function Step3Personalize({
               {mediaHeaderType}
             </span>
           </div>
+          {mediaHeaderType === 'image' && (
+            <div className="mb-3">
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/jpeg,image/png"
+                className="hidden"
+                aria-label="Choose header image"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void uploadHeaderImage(file);
+                  event.target.value = '';
+                }}
+              />
+              <Button type="button" variant="outline" disabled={uploadingImage} onClick={() => imageInputRef.current?.click()}>
+                {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                {uploadingImage ? 'Uploading…' : 'Upload image'}
+              </Button>
+              <p className="text-muted-foreground mt-1.5 text-xs">JPEG or PNG, up to 5 MB.</p>
+            </div>
+          )}
           <label className="text-muted-foreground mb-1.5 block text-xs font-medium">
             {t('personalize.imageUrl')}
           </label>
           <Input
             type="url"
+            disabled={uploadingImage}
             value={headerMediaUrl}
             onChange={(e) => onHeaderMediaUrlChange(e.target.value)}
             placeholder={t('personalize.imageUrlPlaceholder')}
@@ -444,6 +518,7 @@ export function Step3Personalize({
                         <SelectItem value="custom_field">
                           {t('personalize.typeCustom')}
                         </SelectItem>
+                        {shopifyConnected && <SelectItem value="shopify">Shopify</SelectItem>}
                         {csvContacts?.length ? (
                           <SelectItem value="csv_column">{t('personalize.typeCsvColumn')}</SelectItem>
                         ) : null}
@@ -488,6 +563,13 @@ export function Step3Personalize({
                           ))}
                         </SelectContent>
                       </Select>
+                    ) : mapping.type === 'shopify' ? (
+                      <Select value={mapping.value || undefined} onValueChange={(val) => updateVariable(key, { value: val || '' })}>
+                        <SelectTrigger className="border-border bg-muted text-foreground w-full"><SelectValue placeholder="Select Shopify detail" /></SelectTrigger>
+                        <SelectContent className="border-border bg-popover">
+                          {SHOPIFY_BROADCAST_FIELDS.map((field) => <SelectItem key={field.value} value={field.value}>{field.label}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
                     ) : mapping.type === 'csv_column' ? (
                       <Select value={mapping.value || undefined} onValueChange={(val) => updateVariable(key, { value: val || '' })}>
                         <SelectTrigger className="border-border bg-muted text-foreground w-full"><SelectValue placeholder={t('personalize.selectCsvColumn')} /></SelectTrigger>
@@ -524,6 +606,8 @@ export function Step3Personalize({
                     )}
                   </div>
                 </div>
+
+                {mapping.type === 'shopify' && <p className="text-muted-foreground mt-2 text-xs">Uses the latest synced Shopify order for each contact. The fallback is used when no value is available.</p>}
 
                 {mapping.type !== 'static' && (
                   <div className="mt-3">
@@ -595,6 +679,7 @@ export function Step3Personalize({
         <Button
           variant="outline"
           onClick={onBack}
+          disabled={uploadingImage}
           className="border-border text-muted-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -602,7 +687,7 @@ export function Step3Personalize({
         </Button>
         <Button
           onClick={onNext}
-          disabled={unmappedKeys.length > 0 || headerMediaError !== null}
+          disabled={uploadingImage || unmappedKeys.length > 0 || headerMediaError !== null}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}

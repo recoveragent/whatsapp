@@ -25,6 +25,7 @@ import { Contact, MessageTemplate } from '@/types';
 import { resolveWooCommerceSegmentContacts } from '@/lib/woocommerce/resolve-segment-audience';
 import type { WooCommerceSegmentKey } from '@/lib/woocommerce/segments';
 import { validateBroadcastSchedule } from '@/lib/broadcast-schedule';
+import { fetchShopifyBroadcastValues } from '@/lib/shopify/broadcast-variables';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
@@ -407,6 +408,9 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       const csvByPhone = new Map(
         (payload.audience.csvContacts ?? []).map((row) => [normalizeKey(row.phone), row.columns])
       );
+      const shopifyValues = Object.values(payload.variables).some((mapping) => mapping.type === 'shopify')
+        ? await fetchShopifyBroadcastValues(supabase, accountId, contacts.map((contact) => contact.id))
+        : new Map();
       const paramsByContact = new Map(
         contacts.map((contact) => [
           contact.id,
@@ -414,7 +418,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             payload.variables,
             contact,
             customValueIndex.get(contact.id),
-            csvByPhone.get(normalizeKey(contact.phone ?? ''))
+            csvByPhone.get(normalizeKey(contact.phone ?? '')),
+            shopifyValues.get(contact.id)
           ),
         ])
       );
