@@ -165,7 +165,8 @@ export default function AgentsPage() {
               <aside
                 ref={playgroundRef}
                 tabIndex={-1}
-                className="min-w-0 lg:sticky lg:top-16"
+                // Sits just under the sticky tab bar (which ends ~24px past main's padding edge).
+                className="min-w-0 lg:sticky lg:top-8"
                 aria-label="Customer mobile playground preview"
               >
                 <AiPlayground
