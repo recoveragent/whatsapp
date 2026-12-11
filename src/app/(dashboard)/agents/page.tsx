@@ -103,7 +103,9 @@ export default function AgentsPage() {
             onValueChange={(v) => changeTab(v as Tab)}
             className="mt-6"
           >
-            <div className="bg-background sticky top-0 z-20 -mx-2 px-2 py-2">
+            {/* Negative top cancels <main>'s top padding so the bar sits flush
+                against the top of the scroll area (no gap for content to show through). */}
+            <div className="bg-background sticky -top-5 z-20 -mx-2 px-2 py-2 sm:-top-6 lg:-top-8">
               <TabsList className="h-auto flex-wrap justify-start">
                 <TabsTrigger value="train">
                   <Bot className="mr-1.5 h-4 w-4" /> Train Agent
