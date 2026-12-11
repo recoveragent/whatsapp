@@ -411,14 +411,8 @@ export function AgentTraining({ canEdit }: { canEdit: boolean }) {
           >
             <Plus className="mr-2 h-4 w-4" /> Add your own question
           </Button>
-          <section className="border-border bg-background sticky bottom-0 space-y-3 rounded-xl border p-4 shadow-sm">
-            <p className="text-muted-foreground text-sm">
-              Blank and unapproved answers are never published. Publishing
-              replaces only this training section’s live FAQ document, with one
-              question and answer per search entry. Other knowledge documents
-              stay in place.
-            </p>
-            <div className="flex flex-wrap gap-2">
+          <section className="border-border bg-background sticky bottom-0 space-y-2 rounded-xl border p-3 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
                 disabled={disabled || !dirty}
@@ -447,17 +441,26 @@ export function AgentTraining({ canEdit }: { canEdit: boolean }) {
                   Withdraw published FAQ
                 </Button>
               )}
+              <span className="text-muted-foreground text-xs">
+                {dirty
+                  ? 'Unsaved changes.'
+                  : training.published_revision === training.revision
+                    ? 'This revision is published.'
+                    : 'Draft changes are not live.'}
+              </span>
             </div>
-            <p className="text-muted-foreground text-xs">
-              {dirty
-                ? 'Unsaved changes.'
-                : training.published_revision === training.revision
-                  ? 'This revision is published.'
-                  : 'Draft changes are not live.'}{' '}
-              Published FAQs are immediately searchable by keyword. For semantic
-              search, use Reindex in Setup → Knowledge after publishing.
-              Publishing does not enable automatic replies.
-            </p>
+            <details className="text-muted-foreground text-xs">
+              <summary className="cursor-pointer">Publishing details</summary>
+              <p className="mt-2">
+                Blank and unapproved answers are never published. Publishing
+                replaces only this training section’s live FAQ document, with
+                one question and answer per search entry. Other knowledge
+                documents stay in place. Published FAQs are immediately
+                searchable by keyword. For semantic search, use Reindex in Setup
+                → Knowledge after publishing. Publishing does not enable
+                automatic replies.
+              </p>
+            </details>
           </section>
         </>
       )}
