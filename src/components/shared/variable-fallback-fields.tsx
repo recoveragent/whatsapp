@@ -23,6 +23,7 @@ export function VariableFallbackFields({
   FallbackInput,
   invalidMessage = 'Enter fallback text to use when this variable is empty.',
   isValidFallback,
+  label,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -32,10 +33,13 @@ export function VariableFallbackFields({
   invalidMessage?: string;
   /** Extra check, e.g. an uploaded image's URL for media headers. */
   isValidFallback?: (fallback: string) => boolean;
+  /** Replaces the default "Fallback for <key>" wording. */
+  label?: (key: string, count: number) => string;
 }) {
   const id = useId();
   const optional = useContext(OptionalFallbacksContext);
-  return variableFallbacks(value).map(({ key, fallback }, index) => {
+  const items = variableFallbacks(value);
+  return items.map(({ key, fallback }, index) => {
     const empty = !fallback.trim();
     const invalid = empty
       ? !optional
@@ -50,7 +54,7 @@ export function VariableFallbackFields({
           htmlFor={fieldId}
           className="text-muted-foreground block text-xs"
         >
-          Fallback for {key}{' '}
+          {label ? label(key, items.length) : `Fallback for ${key}`}{' '}
           {optional ? (
             <span className="text-[10px]">(optional)</span>
           ) : (

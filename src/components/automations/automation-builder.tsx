@@ -1586,7 +1586,6 @@ function StepEditor({
           variables={(cfg.variables as Record<string, string>) ?? undefined}
           onChange={(patch) => set({ ...patch })}
           variableGroups={templateVariableGroupsForAutomation(triggerType, triggerConfig)}
-          variableHint="Focus a field, then pick a variable. User attributes come from the contact; trigger attributes depend on your automation trigger."
         />
       )
     case "add_tag":

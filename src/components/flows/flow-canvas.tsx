@@ -1189,6 +1189,7 @@ function NodeEditPanelBody({
   onRename,
   onDuplicate,
   onDelete,
+  onClose,
 }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
@@ -1198,6 +1199,7 @@ function NodeEditPanelBody({
   onRename: (newKey: string) => string | null;
   onDuplicate: () => void;
   onDelete: () => void;
+  onClose: () => void;
 }) {
   const meta = nodeMetaFor(node.node_type);
   const Icon = meta.icon;
@@ -1228,7 +1230,7 @@ function NodeEditPanelBody({
         />
       </div>
 
-      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-end">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" onClick={onDuplicate}>
             <Copy className="h-3.5 w-3.5" />
@@ -1244,6 +1246,9 @@ function NodeEditPanelBody({
             Delete node
           </Button>
         </div>
+        <Button size="sm" onClick={onClose}>
+          Done
+        </Button>
       </div>
     </>
   );
@@ -1304,6 +1309,7 @@ function NodeEditSheet({
             onRename={onRename}
             onDuplicate={onDuplicate}
             onDelete={onDelete}
+            onClose={onClose}
           />
         </DialogContent>
       </Dialog>

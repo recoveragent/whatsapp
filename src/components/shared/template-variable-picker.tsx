@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils';
 import type { TemplateVariableGroup } from '@/lib/flows/template-variables';
 import { RecentOrderVariables } from './recent-order-variables';
 
+/** Plain text is the norm, so only other types are tagged. */
 const TYPE_LABELS: Record<string, string> = {
-  text: 'Text',
   boolean: '0110',
   array: '[]',
 };
@@ -18,6 +18,8 @@ interface TemplateVariablePickerProps {
   groups: TemplateVariableGroup[];
   onInsert: (token: string) => void;
   className?: string;
+  /** For popovers: search and names only. */
+  compact?: boolean;
 }
 
 function filterGroups(
@@ -42,6 +44,7 @@ export function TemplateVariablePicker({
   groups,
   onInsert,
   className,
+  compact = false,
 }: TemplateVariablePickerProps) {
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
@@ -63,21 +66,29 @@ export function TemplateVariablePicker({
 
   return (
     <div
-      className={cn('border-border bg-muted/20 rounded-md border', className)}
+      className={cn(
+        !compact && 'border-border bg-muted/20 rounded-md border',
+        className
+      )}
     >
       <div className="border-border space-y-2 border-b px-3 py-2">
-        <div>
-          <p className="text-foreground text-xs font-semibold">Add variables</p>
-          <p className="text-muted-foreground mt-0.5 text-[10px]">
-            Click to insert into the focused field
-          </p>
-        </div>
+        {!compact && (
+          <div>
+            <p className="text-foreground text-xs font-semibold">
+              Add variables
+            </p>
+            <p className="text-muted-foreground mt-0.5 text-[10px]">
+              Click to insert into the focused field
+            </p>
+          </div>
+        )}
         <div className="relative">
           <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search variables…"
+            aria-label="Search variables"
             className="bg-background h-8 pl-8 text-xs"
           />
         </div>
@@ -114,6 +125,7 @@ export function TemplateVariablePicker({
                           <button
                             type="button"
                             onClick={() => onInsert(opt.token)}
+                            title={opt.token}
                             className="hover:bg-muted flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors"
                           >
                             <span className="flex w-full items-center justify-between gap-2">
@@ -121,12 +133,14 @@ export function TemplateVariablePicker({
                                 {opt.label}
                               </span>
                               <span className="text-muted-foreground shrink-0 font-mono text-[10px]">
-                                {TYPE_LABELS[opt.type ?? 'text'] ?? 'Text'}
+                                {TYPE_LABELS[opt.type ?? 'text']}
                               </span>
                             </span>
-                            <span className="text-muted-foreground font-mono text-[10px] leading-snug break-all">
-                              {opt.token}
-                            </span>
+                            {!compact && (
+                              <span className="text-muted-foreground font-mono text-[10px] leading-snug break-all">
+                                {opt.token}
+                              </span>
+                            )}
                           </button>
                         </li>
                       ))}
