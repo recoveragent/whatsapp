@@ -16,7 +16,6 @@ import { getConfiguredSiteUrl } from '@/lib/auth/site-url';
 import {
   CTA_LABELS,
   CTA_PURPOSES,
-  CTA_VARIABLES,
   buttonCtaPurpose,
   isCtaPurpose,
   suggestedCta,
@@ -84,20 +83,24 @@ export function TemplateCtaSuggestions({
     }
   }
   return (
-    <section className="border-primary/20 bg-primary/5 space-y-3 rounded-lg border p-3">
-      <label className="block space-y-1 text-xs font-medium">
-        <span>Template purpose</span>
+    <div className="border-border space-y-2 rounded-lg border border-dashed p-3">
+      <label className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted-foreground">Quick add a link button</span>
         <Select
-          value={purpose}
+          value={purpose === 'custom' ? null : purpose}
           onValueChange={(v) => {
             if (isCtaPurpose(v)) setPurpose(v);
           }}
         >
-          <SelectTrigger className="bg-background w-full">
-            <SelectValue />
+          <SelectTrigger className="bg-background min-w-48 flex-1">
+            <SelectValue placeholder="Choose what it opens">
+              {(value: CtaPurpose | null) =>
+                value ? CTA_LABELS[value] : 'Choose what it opens'
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {CTA_PURPOSES.map((p) => (
+            {CTA_PURPOSES.filter((p) => p !== 'custom').map((p) => (
               <SelectItem key={p} value={p}>
                 {CTA_LABELS[p]}
               </SelectItem>
@@ -107,51 +110,44 @@ export function TemplateCtaSuggestions({
       </label>
       {purpose !== 'custom' && (
         <>
-          {purpose === 'payment' && (
-            <label className="block space-y-1 text-xs">
-              Payment gateway
-              <select
-                className="bg-background w-full rounded border p-2"
-                value={gateway}
-                onChange={(e) => setGateway(e.target.value as typeof gateway)}
-              >
-                <option value="razorpay">Razorpay</option>
-                <option value="cashfree">Cashfree</option>
-                <option value="cashfree_sandbox">Cashfree sandbox</option>
-              </select>
-            </label>
-          )}
-          {['checkout', 'order_status'].includes(purpose) && (
-            <label className="block space-y-1 text-xs">
-              <span>Store / checkout website</span>
-              <Input
-                type="url"
-                value={storeUrl}
-                onChange={(e) => setStoreUrl(e.target.value)}
-                placeholder="https://your-store.com"
-              />
-              <span className="text-muted-foreground block">
-                Use the domain from your actual customer links. Checkout and
-                order-status links may use different domains.
-              </span>
-            </label>
-          )}
-          <p className="text-muted-foreground text-xs">
-            Suggests a dynamic URL button and automatically maps it to the
-            matching link in flows. You can edit the label and URL below.
-          </p>
-          <p className="text-xs">
-            URL source: <code>{CTA_VARIABLES[purpose]}</code>
-          </p>
-          <Button type="button" size="sm" variant="outline" onClick={apply}>
-            Use suggested CTA{firstUrl ? ' (replace first URL button)' : ''}
-          </Button>
+          <div className="flex flex-wrap items-end gap-2">
+            {purpose === 'payment' && (
+              <label className="min-w-48 flex-1 space-y-1 text-xs">
+                Payment gateway
+                <select
+                  className="bg-background h-9 w-full rounded-lg border px-2"
+                  value={gateway}
+                  onChange={(e) => setGateway(e.target.value as typeof gateway)}
+                >
+                  <option value="razorpay">Razorpay</option>
+                  <option value="cashfree">Cashfree</option>
+                  <option value="cashfree_sandbox">Cashfree sandbox</option>
+                </select>
+              </label>
+            )}
+            {['checkout', 'order_status'].includes(purpose) && (
+              <label className="min-w-48 flex-1 space-y-1 text-xs">
+                <span>Store website</span>
+                <Input
+                  type="url"
+                  value={storeUrl}
+                  onChange={(e) => setStoreUrl(e.target.value)}
+                  placeholder="https://your-store.com"
+                />
+              </label>
+            )}
+            <Button type="button" size="sm" variant="outline" onClick={apply}>
+              {firstUrl ? 'Replace link button' : 'Add'}
+            </Button>
+          </div>
           <p className="text-muted-foreground text-[11px]">
-            The example link is for template approval only. Each customer
-            receives their own link at send time.
+            {['checkout', 'order_status'].includes(purpose)
+              ? 'Use the domain from your real customer links. '
+              : ''}
+            Each customer gets their own link when the message is sent.
           </p>
         </>
       )}
-    </section>
+    </div>
   );
 }

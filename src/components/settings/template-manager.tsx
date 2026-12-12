@@ -1145,12 +1145,6 @@ export function TemplateManager() {
                     />
                   </div>
 
-                  <TemplateCtaSuggestions
-                    key={editingId ?? 'new'}
-                    initialPurpose={creationPurpose}
-                    buttons={form.buttons}
-                    onChange={buttons => setForm(prev => ({ ...prev, buttons }))}
-                  />
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <Label className="text-muted-foreground">{t('buttons')}</Label>
@@ -1166,6 +1160,12 @@ export function TemplateManager() {
                         {t('addButton')}
                       </Button>
                     </div>
+                    <TemplateCtaSuggestions
+                      key={editingId ?? 'new'}
+                      initialPurpose={creationPurpose}
+                      buttons={form.buttons}
+                      onChange={buttons => setForm(prev => ({ ...prev, buttons }))}
+                    />
                     {form.buttons.length === 0 ? (
                       <p className="text-[11px] text-muted-foreground">
                         {t('buttonsLimit', { max: TEMPLATE_LIMITS.maxButtonsTotal })}
