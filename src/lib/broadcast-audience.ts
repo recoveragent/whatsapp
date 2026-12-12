@@ -123,6 +123,7 @@ export async function fetchContactsByIds(
 export async function estimateAudienceCount(
   supabase: SupabaseClient,
   audience: AudienceConfig,
+  onShopifyBreakdown?: (breakdown: ShopifyAudienceBreakdown) => void,
 ): Promise<number | null> {
   let baseIds: Set<string> | null = null; // null means "all contacts"
 
@@ -138,6 +139,10 @@ export async function estimateAudienceCount(
     baseIds = await fetchCustomFieldContactIds(supabase, audience.customField);
   } else if (audience.type === 'csv' && audience.csvContacts?.length) {
     return audience.csvContacts.length;
+  } else if (audience.type === 'shopify' && audience.shopifySegmentId) {
+    const result = await fetchShopifySegmentAudience(audience.shopifySegmentId);
+    onShopifyBreakdown?.(result.breakdown);
+    baseIds = new Set(result.contactIds);
   } else if (audience.type === 'woocommerce' && audience.woocommerceSegment) {
     baseIds = new Set(
       await resolveWooCommerceSegmentContactIds(
@@ -174,4 +179,23 @@ export async function estimateAudienceCount(
     .select('*', { count: 'exact', head: true });
   if (error) throw new Error(`Failed to count contacts: ${error.message}`);
   return Math.max(0, (count ?? 0) - (excludeSet?.size ?? 0));
+}
+
+export interface ShopifyAudienceBreakdown {
+  members: number;
+  missingPhone: number;
+  duplicatePhones: number;
+  unmatchedPhones: number;
+  matchedContacts: number;
+}
+
+/** Resolve Shopify membership through the authenticated server route. */
+export async function fetchShopifySegmentAudience(segmentId: string): Promise<{ contactIds: string[]; breakdown: ShopifyAudienceBreakdown }> {
+  const response = await fetch(`/api/shopify/customers/segments?segmentId=${encodeURIComponent(segmentId)}`, { cache: 'no-store' });
+  const body = await response.json() as { contactIds?: string[]; breakdown?: ShopifyAudienceBreakdown; error?: string };
+  if (!response.ok || !Array.isArray(body.contactIds) || !body.breakdown) throw new Error(body.error || 'Unable to resolve Shopify segment.');
+  return { contactIds: body.contactIds, breakdown: body.breakdown };
+}
+export async function fetchShopifySegmentContactIds(segmentId: string): Promise<string[]> {
+  return (await fetchShopifySegmentAudience(segmentId)).contactIds;
 }

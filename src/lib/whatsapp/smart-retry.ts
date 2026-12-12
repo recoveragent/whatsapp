@@ -1,3 +1,4 @@
+import { isMarketingAllowed } from './marketing-consent';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { decrypt } from './encryption';
@@ -200,6 +201,8 @@ async function promptRecovery(db: SupabaseClient, id: string) {
       throw new Error(
         promptTemplateError(template) ?? 'Invalid recovery template'
       );
+    if (!await isMarketingAllowed(db, row.account_id, row.recipient))
+      throw new Error('WhatsApp marketing opt-out recorded or check unavailable');
     await assertWalletCanSend(row.account_id, template.category);
     const { data: claimed, error: claimError } = await db.rpc(
       'claim_smart_retry_prompt',
@@ -423,6 +426,8 @@ export async function acceptRecovery(
       await update(db, id, { status: 'cancelled' });
       return true;
     }
+    if (!await isMarketingAllowed(db, accountId, row.recipient))
+      throw new Error('WhatsApp marketing opt-out recorded or check unavailable');
     await assertWalletCanSend(accountId, template.category);
     const retryId = await sendPayload(config, payload);
     retryAccepted = true;

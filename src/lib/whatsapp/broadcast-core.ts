@@ -20,6 +20,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { sendTemplateMessage } from '@/lib/whatsapp/recoverable-template-send';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { isMarketingAllowed } from '@/lib/whatsapp/marketing-consent';
 import {
   sanitizePhoneForMeta,
   isValidE164,
@@ -63,6 +64,7 @@ interface PlannedRecipient {
 }
 
 export interface BroadcastPlan {
+  accountId: string;
   broadcastId: string;
   templateName: string;
   templateLanguage: string;
@@ -232,6 +234,7 @@ export async function createBroadcast(
   );
 
   return {
+    accountId,
     broadcastId,
     templateName,
     templateLanguage: resolvedTemplate.language,
@@ -261,6 +264,12 @@ export async function deliverBroadcast(
   plan: BroadcastPlan
 ): Promise<void> {
   for (const recipient of plan.planned) {
+    if ((!plan.templateRow?.category || plan.templateRow.category.toUpperCase() === 'MARKETING') &&
+        !await isMarketingAllowed(db, plan.accountId, recipient.phone)) {
+      const { error } = await db.from('broadcast_recipients').update({ status: 'failed', error_message: 'WhatsApp marketing opt-out recorded or check unavailable' }).eq('id', recipient.recipientRowId);
+      if (error) throw new Error('Could not record consent exclusion');
+      continue;
+    }
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let lastError: string | null = null;

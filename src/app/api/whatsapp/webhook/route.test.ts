@@ -33,6 +33,8 @@ const h = vi.hoisted(() => ({
     }[],
     /** Error the next storage upload resolves with, if any. */
     storageUploadError: null as { message: string } | null,
+    optOutRows: [] as Record<string, unknown>[],
+    optOutError: false,
   },
 }))
 
@@ -61,21 +63,20 @@ vi.mock('@supabase/supabase-js', () => ({
         case 'whatsapp_config':
           return {
             select: () => ({
-              eq: () =>
-                Promise.resolve({
-                  data: [
-                    {
-                      id: 'config-1',
-                      account_id: 'acc-1',
-                      user_id: 'user-1',
-                      access_token: 'enc',
-                      mirror_inbound_media: h.state.mirrorInboundMedia,
-                    },
-                  ],
+              eq: () => {
+                const response = Promise.resolve({
+                  data: [{ id: 'config-1', account_id: 'acc-1', user_id: 'user-1', access_token: 'enc', status: 'connected', mirror_inbound_media: h.state.mirrorInboundMedia }],
                   error: null,
-                }),
+                })
+                return Object.assign(response, { limit: () => response })
+              },
             }),
           }
+        case 'whatsapp_marketing_opt_outs':
+          return { upsert: (row: Record<string, unknown>) => {
+            h.state.optOutRows.push(row)
+            return Promise.resolve({ error: h.state.optOutError ? { message: 'unavailable' } : null })
+          } }
         case 'conversations':
           return {
             select: () => ({
@@ -312,6 +313,8 @@ beforeEach(() => {
   h.state.mirrorInboundMedia = true
   h.state.storageUploads = []
   h.state.storageUploadError = null
+  h.state.optOutRows = []
+  h.state.optOutError = false
   mockGetMediaUrl.mockResolvedValue({
     url: 'https://lookaside.fbsbx.com/whatsapp/abc',
     mimeType: 'image/jpeg',
@@ -332,6 +335,22 @@ beforeEach(() => {
         resolve({ matched: 0 })
       }, 0)
     })
+  })
+})
+
+describe('inbound marketing opt-out', () => {
+  it('persists STOP before acknowledging the webhook', async () => {
+    const res = await POST(inboundRequest({ ...TEXT_MESSAGE, text: { body: 'STOP' } })) as unknown as { init?: { status?: number } }
+    expect(res.init?.status ?? 200).toBe(200)
+    expect(h.state.optOutRows).toHaveLength(1)
+    expect(h.state.optOutRows[0]).toMatchObject({ account_id: 'acc-1', phone_normalized: '15551230000' })
+    expect(h.state.afterCallbacks).toHaveLength(1)
+  })
+  it('returns a retryable error and schedules no handler if persistence fails', async () => {
+    h.state.optOutError = true
+    const res = await POST(inboundRequest({ ...TEXT_MESSAGE, text: { body: 'STOP' } })) as unknown as { init?: { status?: number } }
+    expect(res.init?.status).toBe(503)
+    expect(h.state.afterCallbacks).toHaveLength(0)
   })
 })
 

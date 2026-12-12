@@ -1,3 +1,5 @@
+import { isMarketingOptOut } from '@/lib/whatsapp/marketing-consent'
+import { normalizePhone as normalizeMarketingPhone } from '@/lib/whatsapp/phone-utils'
 import { recordDeliveryStatus } from '@/lib/whatsapp/delivery-diagnostics'
 import { acceptRecovery, handleRecoveryStatus, isRecoveryPayload } from '@/lib/whatsapp/smart-retry'
 import { handleRateLimitStatus } from '@/lib/whatsapp/rate-limit-retry'
@@ -144,6 +146,37 @@ interface WhatsAppWebhookEntry {
   }>
 }
 
+/** Store explicit opt-outs before acknowledging Meta, so failed writes are retried. */
+async function persistIncomingMarketingOptOuts(body: { entry?: WhatsAppWebhookEntry[] }) {
+  for (const entry of body.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      const messages = change.value?.messages ?? []
+      const optedOut = messages.filter(message => {
+        const candidates = message.type === 'text' ? [message.text?.body]
+          : message.type === 'button' ? [message.button?.text, message.button?.payload]
+          : message.type === 'interactive' ? [message.interactive?.button_reply?.title, message.interactive?.button_reply?.id, message.interactive?.list_reply?.title, message.interactive?.list_reply?.id]
+          : []
+        return candidates.some(isMarketingOptOut)
+      })
+      if (!optedOut.length) continue
+      const phoneNumberId = change.value?.metadata?.phone_number_id
+      if (!phoneNumberId) throw new Error('Opt-out missing WhatsApp number')
+      const { data: configs, error: configError } = await supabaseAdmin().from('whatsapp_config')
+        .select('account_id, status').eq('phone_number_id', phoneNumberId).limit(2)
+      if (configError || configs?.length !== 1 || configs[0].status === 'disconnected') throw new Error('Could not resolve opt-out account')
+      for (const message of optedOut) {
+        const phone = normalizeMarketingPhone(message.from ?? '')
+        if (!phone) throw new Error('Opt-out missing sender phone')
+        const { error } = await supabaseAdmin().from('whatsapp_marketing_opt_outs').upsert({
+          account_id: configs[0].account_id, phone_normalized: phone,
+          source: 'whatsapp_inbound', opted_out_at: new Date().toISOString(),
+        }, { onConflict: 'account_id,phone_normalized' })
+        if (error) throw new Error('Could not save WhatsApp marketing opt-out')
+      }
+    }
+  }
+}
+
 // GET - Webhook verification
 export async function GET(request: Request) {
   try {
@@ -247,6 +280,13 @@ export async function POST(request: Request) {
     body = JSON.parse(rawBody)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  try {
+    await persistIncomingMarketingOptOuts(body)
+  } catch (error) {
+    console.error('[webhook] opt-out persistence failed', error)
+    return NextResponse.json({ error: 'Unable to persist opt-out' }, { status: 503 })
   }
 
   // Process AFTER the response so we ack Meta within their ~20s timeout

@@ -7,6 +7,8 @@ import { reconcileRecentFlowOutboundMessages } from '@/lib/flows/backfill-outbou
 import { processDueCadences } from '@/lib/leads/engine'
 import { pollLeadSources } from '@/lib/leads/poll-sources'
 import { processDueAbandonedCheckouts } from '@/lib/shopify/handle-webhook'
+import { importDueShopifyCustomers } from '@/lib/shopify/customer-import'
+import { refreshDueShopifySegments } from '@/lib/shopify/segment-sync'
 import { processScheduledBroadcasts } from '@/lib/whatsapp/broadcast-scheduled'
 import { processDueRateLimitRetries } from '@/lib/whatsapp/rate-limit-retry'
 import { syncInstagramConversations } from '@/lib/instagram/sync'
@@ -28,6 +30,8 @@ export interface ScheduledAutomationJobsResult {
   instagram_sync: unknown
   instagram_comments: unknown
   instagram_tokens: unknown
+  shopify_segment_syncs: number
+  shopify_customer_imports: number
 }
 
 function settledValue<T>(
@@ -112,6 +116,8 @@ export async function runScheduledAutomationJobs(): Promise<ScheduledAutomationJ
     instagramSyncResult,
     instagramCommentsResult,
     instagramTokensResult,
+    shopifySegmentSyncsResult,
+    shopifyCustomerImportsResult,
   ] = await Promise.allSettled([
     pollGoogleSheetFlows(admin),
     pollLeadSources(admin),
@@ -124,6 +130,8 @@ export async function runScheduledAutomationJobs(): Promise<ScheduledAutomationJ
     syncInstagramAndFlows(admin),
     checkInstagramComments(admin),
     maintainInstagramTokens(admin),
+    refreshDueShopifySegments(admin),
+    importDueShopifyCustomers(admin),
   ])
 
   return {
@@ -142,6 +150,8 @@ export async function runScheduledAutomationJobs(): Promise<ScheduledAutomationJ
     ),
     errors,
     broadcasts: settledValue(broadcastsResult, 'broadcasts', errors) ?? 0,
+    shopify_customer_imports: settledValue(shopifyCustomerImportsResult, 'shopify_customer_imports', errors) ?? 0,
+    shopify_segment_syncs: settledValue(shopifySegmentSyncsResult, 'shopify_segment_syncs', errors) ?? 0,
     rate_limit_retries:
       settledValue(rateLimitRetriesResult, 'rate_limit_retries', errors) ?? 0,
     instagram_sync: settledValue(instagramSyncResult, 'instagram_sync', errors),

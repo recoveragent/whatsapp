@@ -25,9 +25,10 @@ import type {
 } from '@/hooks/use-broadcast-sending';
 import type { WooCommerceSegmentKey } from '@/lib/woocommerce/segments';
 import { estimateAudienceCount } from '@/lib/broadcast-audience';
+import { SHOPIFY_SEGMENT_PRESETS, shopifyPresetQuery } from '@/lib/shopify/segment-presets';
 import { useTranslations } from 'next-intl';
 
-type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv' | 'woocommerce';
+type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv' | 'woocommerce' | 'shopify';
 type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
 interface CustomFieldFilter {
@@ -43,6 +44,7 @@ interface AudienceConfig {
   csvContacts?: import('@/lib/broadcast-csv').BroadcastCsvContact[];
   excludeTagIds?: string[];
   woocommerceSegment?: WooCommerceSegmentKey;
+  shopifySegmentId?: string;
   lastActivity?: LastActivityFilter;
 }
 
@@ -122,6 +124,19 @@ export function Step2SelectAudience({
   const [loadingFields, setLoadingFields] = useState(false);
   const [estimatedCount, setEstimatedCount] = useState<number | null>(null);
   const [loadingCount, setLoadingCount] = useState(false);
+  const [countError, setCountError] = useState(false);
+  const [shopifyBreakdown, setShopifyBreakdown] = useState<import('@/lib/broadcast-audience').ShopifyAudienceBreakdown | null>(null);
+  const countRequest = useRef(0);
+  const [highValue, setHighValue] = useState(() => audience.shopifySegmentId?.match(/^preset:high_value:(.+)$/)?.[1] ?? '');
+  const [recentDays, setRecentDays] = useState(() => audience.shopifySegmentId?.match(/^preset:recent:(.+)$/)?.[1] ?? '30');
+  const [inactiveDays, setInactiveDays] = useState(() => audience.shopifySegmentId?.match(/^preset:inactive:(.+)$/)?.[1] ?? '90');
+  const [shopifySegments, setShopifySegments] = useState<{ id: string; name: string; query: string }[]>([]);
+  const [shopifyAvailable, setShopifyAvailable] = useState(false);
+  const [shopifyError, setShopifyError] = useState('');
+  const [customerSync, setCustomerSync] = useState<{ completedAt: string | null; inProgress: boolean; error: string | null } | null>(null);
+  const [shopifySyncAt, setShopifySyncAt] = useState<string | null>(null);
+  const [shopifySyncError, setShopifySyncError] = useState<string | null>(null);
+  const [loadingShopify, setLoadingShopify] = useState(false);
   const [wooSegments, setWooSegments] = useState<WooSegmentOption[]>([]);
   const [wooAvailable, setWooAvailable] = useState(false);
   const [loadingWooSegments, setLoadingWooSegments] = useState(false);
@@ -176,6 +191,24 @@ export function Step2SelectAudience({
     void fetchWooSegments();
   }, []);
 
+  const fetchShopifySegments = useCallback(async (refresh = false) => {
+    setLoadingShopify(true);
+    try {
+      const res = await fetch(`/api/shopify/customers/segments${refresh ? '?refresh=1' : ''}`, { cache: 'no-store' });
+      if (res.status === 403 || res.status === 409 || res.status === 404) { setShopifyAvailable(false); return; }
+      setShopifyAvailable(true);
+      const data = await res.json() as { segments?: { id: string; name: string; query: string }[]; error?: string; syncedAt?: string; syncError?: string | null; customerSync?: { completedAt: string | null; inProgress: boolean; error: string | null } };
+      if (!res.ok) throw new Error(data.error || 'Unable to load Shopify segments.');
+      setShopifySegments(data.segments ?? []);
+      setCustomerSync(data.customerSync ?? null);
+      setShopifySyncAt(data.syncedAt ?? null);
+      setShopifySyncError(data.syncError ?? null);
+      setShopifyError('');
+    } catch (err) { setShopifyAvailable(true); setShopifyError(err instanceof Error ? err.message : 'Unable to load Shopify segments.'); }
+    finally { setLoadingShopify(false); }
+  }, []);
+  useEffect(() => { void fetchShopifySegments(); }, [fetchShopifySegments]);
+
   // Lazy-load custom fields only when that audience type is active.
   useEffect(() => {
     if (audience.type !== 'custom_field') return;
@@ -196,16 +229,19 @@ export function Step2SelectAudience({
   }, [audience.type]);
 
   const fetchEstimatedCount = useCallback(async () => {
+    const requestId = ++countRequest.current;
     setLoadingCount(true);
+    setCountError(false);
+    setShopifyBreakdown(null);
     try {
       const supabase = createClient();
-
-      setEstimatedCount(await estimateAudienceCount(supabase, audience));
+      const count = await estimateAudienceCount(supabase, audience, breakdown => { if (requestId === countRequest.current) setShopifyBreakdown(breakdown); });
+      if (requestId === countRequest.current) setEstimatedCount(count);
     } catch (err) {
       console.error('Failed to estimate audience:', err);
-      setEstimatedCount(null);
+      if (requestId === countRequest.current) { setEstimatedCount(null); setCountError(true); }
     } finally {
-      setLoadingCount(false);
+      if (requestId === countRequest.current) setLoadingCount(false);
     }
   }, [audience]);
 
@@ -333,10 +369,12 @@ export function Step2SelectAudience({
     (audience.type === 'csv' &&
       audience.csvContacts &&
       audience.csvContacts.length > 0) ||
-    (audience.type === 'woocommerce' && !!audience.woocommerceSegment);
+    (audience.type === 'woocommerce' && !!audience.woocommerceSegment) ||
+    (audience.type === 'shopify' && !loadingShopify && !shopifyError && (shopifySegments.some(segment => segment.id === audience.shopifySegmentId) || !!shopifyPresetQuery(audience.shopifySegmentId ?? '', 'UTC')));
 
   const audienceOptionsList = [
     ...audienceOptions,
+    ...(shopifyAvailable ? [{ type: 'shopify' as const, label: 'Shopify segments', description: 'Target Shopify customers by purchase behavior or saved segment', icon: Store }] : []),
     ...(wooAvailable
       ? [
           {
@@ -379,6 +417,7 @@ export function Step2SelectAudience({
                       : undefined,
                   csvContacts:
                     option.type === 'csv' ? audience.csvContacts : undefined,
+                  shopifySegmentId: option.type === 'shopify' ? audience.shopifySegmentId : undefined,
                   woocommerceSegment:
                     option.type === 'woocommerce'
                       ? audience.woocommerceSegment
@@ -442,6 +481,55 @@ export function Step2SelectAudience({
                   </button>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {audience.type === 'shopify' && (
+        <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium">Shopify customer segments</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void fetchShopifySegments(true)} disabled={loadingShopify}>Refresh</Button>
+          </div>
+          {shopifySyncAt && <p className="text-xs text-muted-foreground">Segments last refreshed {new Date(shopifySyncAt).toLocaleString()}{shopifySyncError ? ` � ${shopifySyncError}` : ''}</p>}
+          {customerSync && <p className="text-xs text-muted-foreground">{customerSync.error ? customerSync.error : customerSync.inProgress ? 'Shopify customer import in progress.' : customerSync.completedAt ? `Customer import last completed ${new Date(customerSync.completedAt).toLocaleString()}.` : 'Customer import is waiting to start.'}</p>}
+          <p className="text-xs text-muted-foreground">Only existing CRM contacts with an exactly matching Shopify phone number are included. Scheduled audiences are captured when scheduled. Marketing sends exclude contacts with a recorded opt-out.</p>
+          {loadingShopify ? <Loader2 className="h-5 w-5 animate-spin" /> : shopifyError ? <p className="text-sm text-destructive">{shopifyError}</p> : (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Recommended segments</p>
+              {SHOPIFY_SEGMENT_PRESETS.map(segment => {
+                const id = segment.id.startsWith('preset:recent:') ? `preset:recent:${recentDays}` : segment.id.startsWith('preset:inactive:') ? `preset:inactive:${inactiveDays}` : segment.id;
+                const selected = audience.shopifySegmentId === id;
+                return <div key={segment.id} className={`rounded-lg border p-3 ${selected ? 'border-primary bg-primary/5' : 'border-border bg-muted/30'}`}>
+                  <button type="button" className="block w-full text-left" onClick={() => onUpdate({ ...audience, shopifySegmentId: id })}>
+                    <span className="block text-sm font-medium">{segment.name}</span>
+                    <span className="block text-xs text-muted-foreground">{segment.id.startsWith('preset:recent:') ? `Last order within the past ${recentDays} days` : segment.id.startsWith('preset:inactive:') ? `Last order more than ${inactiveDays} days ago` : segment.description}</span>
+                  </button>
+                  {(segment.id.startsWith('preset:recent:') || segment.id.startsWith('preset:inactive:')) && <label className="mt-2 flex items-center gap-2 text-xs">Days
+                    <input aria-label={`${segment.name} days`} type="number" min="1" max="3650" value={segment.id.startsWith('preset:recent:') ? recentDays : inactiveDays} onChange={event => {
+                      const value = event.target.value;
+                      const kind = segment.id.startsWith('preset:recent:') ? 'recent' : 'inactive';
+                      if (kind === 'recent') setRecentDays(value); else setInactiveDays(value);
+                      if (audience.shopifySegmentId?.startsWith(`preset:${kind}:`)) onUpdate({ ...audience, shopifySegmentId: `preset:${kind}:${value}` });
+                    }} className="w-24 rounded border border-border bg-background px-2 py-1 text-sm" />
+                  </label>}
+                </div>;
+              })}
+              <div className={`rounded-lg border p-3 ${audience.shopifySegmentId?.startsWith('preset:high_value:') ? 'border-primary bg-primary/5' : 'border-border bg-muted/30'}`}>
+                <p className="text-sm font-medium">High-value buyers</p>
+                <label className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">Lifetime spend at least (store currency)
+                  <input aria-label="Minimum lifetime spend in store currency" type="number" min="0.01" step="0.01" value={highValue} onChange={event => { setHighValue(event.target.value); onUpdate({ ...audience, shopifySegmentId: `preset:high_value:${event.target.value}` }); }} className="w-28 rounded border border-border bg-background px-2 py-1 text-sm text-foreground" />
+                </label>
+              </div>
+              <p className="pt-2 text-sm font-medium">Saved in Shopify</p>
+              {shopifySegments.length === 0 ? <p className="text-sm text-muted-foreground">No saved segments found in Shopify.</p> : shopifySegments.map(segment => (
+                <button key={segment.id} type="button" onClick={() => onUpdate({ ...audience, shopifySegmentId: segment.id })}
+                  className={`block w-full rounded-lg border px-3 py-2.5 text-left ${audience.shopifySegmentId === segment.id ? 'border-primary bg-primary/5' : 'border-border bg-muted/30'}`}>
+                  <span className="block text-sm font-medium">{segment.name}</span>
+                  <span className="block break-words text-xs text-muted-foreground">{segment.query}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -705,11 +793,16 @@ export function Step2SelectAudience({
             <span className="text-sm text-foreground">
               {estimatedCount.toLocaleString()}
             </span>
-            <span className="text-xs text-muted-foreground">estimated recipients</span>
+            <span className="text-xs text-muted-foreground">{audience.type === 'shopify' ? 'matched CRM contacts after exclusions' : 'estimated recipients'}</span>
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Select an audience type to see the estimate.
+            {countError ? 'Could not calculate the audience. Check the connection and try again.' : 'Select an audience type to see the estimate.'}
+          </p>
+        )}
+        {audience.type === 'shopify' && !loadingCount && !countError && shopifyBreakdown && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Shopify members: {shopifyBreakdown.members.toLocaleString()} � Missing or too-short phone: {shopifyBreakdown.missingPhone.toLocaleString()} � Duplicate phones: {shopifyBreakdown.duplicatePhones.toLocaleString()} � No CRM match: {shopifyBreakdown.unmatchedPhones.toLocaleString()}
           </p>
         )}
       </div>

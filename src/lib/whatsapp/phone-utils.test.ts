@@ -32,12 +32,35 @@ describe("sanitizePhoneForMeta", () => {
   });
 });
 
+describe("sanitizePhoneForMeta dial prefixes", () => {
+  it("drops a domestic trunk 0 so Meta can add the business country code", () => {
+    expect(sanitizePhoneForMeta("09418341920")).toBe("9418341920");
+    expect(isValidE164(sanitizePhoneForMeta("09418341920"))).toBe(true);
+  });
+
+  it("drops the international 00 prefix", () => {
+    expect(sanitizePhoneForMeta("0091 94183 41920")).toBe("919418341920");
+  });
+});
+
 describe("normalizePhone", () => {
-  it("matches sanitizePhoneForMeta byte-for-byte (shared canonical form)", () => {
-    const samples = ["+370 12345", "abc-555-DEF", "", "0044 7000 0000 0000"];
+  it("matches sanitizePhoneForMeta for numbers without a dial prefix", () => {
+    const samples = ["+370 12345", "abc-555-DEF", "", "+91 94183 41920"];
     for (const s of samples) {
       expect(normalizePhone(s)).toBe(sanitizePhoneForMeta(s));
     }
+  });
+});
+
+describe("leading-zero Indian numbers", () => {
+  it("stores the number without the trunk 0", () => {
+    expect(canonicalContactPhone("09418341920")).toBe("9418341920");
+  });
+
+  it("matches the same customer's WhatsApp id", () => {
+    expect(phonesMatch("09418341920", "919418341920")).toBe(true);
+    expect(phonesMatch("09418341920", "9418341920")).toBe(true);
+    expect(phonesMatch("09418341920", "919418341921")).toBe(false);
   });
 });
 

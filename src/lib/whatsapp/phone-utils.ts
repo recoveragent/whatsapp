@@ -5,7 +5,20 @@
  */
 export function sanitizePhoneForMeta(phone: string): string {
   if (!phone) return ''
-  return phone.replace(/\D/g, '')
+  return stripDialPrefix(phone.replace(/\D/g, ''))
+}
+
+/**
+ * Drop a dialling prefix that customers often type but WhatsApp rejects:
+ * the international `00` (e.g. `0091 94183 41920`) or a single domestic
+ * trunk `0` (e.g. Indian `09418341920`, UK `07911123456`). A national
+ * number without its trunk `0` is sent as-is; Meta prefixes the business
+ * number's country code, the same as for a bare ten-digit Indian number.
+ */
+export function stripDialPrefix(digits: string): string {
+  if (/^00[1-9]/.test(digits)) return digits.slice(2)
+  if (/^0[1-9]/.test(digits)) return digits.slice(1)
+  return digits
 }
 
 /**
@@ -25,7 +38,7 @@ export function normalizePhone(phone: string): string {
  * and inbound webhooks on the same contact + conversation.
  */
 export function canonicalContactPhone(phone: string): string {
-  const n = normalizePhone(phone)
+  const n = stripDialPrefix(normalizePhone(phone))
   if (!n) return n
 
   // Indian national numbers have no country code to split. Zeros within
@@ -80,6 +93,7 @@ export function phonesMatch(phone1: string, phone2: string): boolean {
   // can join different people or reattach an old truncated contact.
   const indianMobile = (n: string) => {
     if (/^[6-9]\d{9}$/.test(n)) return n
+    if (/^0[6-9]\d{9}$/.test(n)) return n.slice(1)
     if (/^91[6-9]\d{9}$/.test(n)) return n.slice(2)
     if (/^910[6-9]\d{9}$/.test(n)) return n.slice(3)
     return null

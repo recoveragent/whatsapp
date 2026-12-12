@@ -1,5 +1,7 @@
+vi.mock('@/lib/whatsapp/marketing-consent', () => ({ isMarketingAllowed: vi.fn().mockResolvedValue(true) }));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isMarketingAllowed } from '@/lib/whatsapp/marketing-consent';
 import {
   handleRateLimitStatus,
   isRateLimitFailure,
@@ -137,8 +139,20 @@ describe('rate limit retry lifecycle', () => {
   beforeEach(() => {
     fixture = database();
     state.db = fixture.db;
+    vi.mocked(isMarketingAllowed).mockResolvedValue(true);
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('does not resend when consent was withdrawn after the original send', async () => {
+    await trackTemplateForRateLimitRetry('number', payload, 'wamid-1');
+    const [row] = fixture.tables.rate_limit_retries;
+    Object.assign(row, { status: 'scheduled', next_attempt_at: new Date(Date.now() - 1000).toISOString() });
+    vi.mocked(isMarketingAllowed).mockResolvedValueOnce(false);
+    const fetchMock = vi.fn<typeof fetch>(); vi.stubGlobal('fetch', fetchMock);
+    expect(await processDueRateLimitRetries(fixture.db)).toBe(0);
+    expect(row.status).toBe('skipped');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
   it('snapshots a send, schedules on 130429 and resends via cron', async () => {
     await trackTemplateForRateLimitRetry('number', payload, 'wamid-1');

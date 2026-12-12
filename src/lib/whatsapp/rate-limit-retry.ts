@@ -1,3 +1,4 @@
+import { isMarketingAllowed } from './marketing-consent';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { decrypt } from './encryption';
@@ -391,6 +392,12 @@ export async function processDueRateLimitRetries(db: SupabaseClient): Promise<nu
         (await customerOrderedSince(db, row.account_id, row.recipient, row.created_at))
       ) {
         await finish({ status: 'skipped', error_message: 'Customer placed an order since the original send' });
+        continue;
+      }
+
+      if ((!row.template_category || String(row.template_category).toUpperCase() === 'MARKETING') &&
+          !await isMarketingAllowed(db, row.account_id, row.recipient)) {
+        await finish({ status: 'skipped', error_message: 'WhatsApp marketing opt-out recorded or check unavailable' });
         continue;
       }
 

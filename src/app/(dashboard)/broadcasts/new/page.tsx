@@ -30,7 +30,7 @@ export default function NewBroadcastPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
   const [audience, setAudience] = useState<{
-    type: 'all' | 'tags' | 'custom_field' | 'csv' | 'woocommerce';
+    type: 'all' | 'tags' | 'custom_field' | 'csv' | 'woocommerce' | 'shopify';
     tagIds?: string[];
     customField?: {
       fieldId: string;
@@ -40,6 +40,8 @@ export default function NewBroadcastPage() {
     csvContacts?: import('@/lib/broadcast-csv').BroadcastCsvContact[];
     excludeTagIds?: string[];
     woocommerceSegment?: import('@/lib/woocommerce/segments').WooCommerceSegmentKey;
+    shopifySegmentId?: string;
+    lastActivity?: import('@/hooks/use-broadcast-sending').LastActivityFilter;
   }>({ type: 'all' });
   const [variables, setVariables] = useState<
     Record<
@@ -64,6 +66,8 @@ export default function NewBroadcastPage() {
           csvContacts: audience.csvContacts,
           excludeTagIds: audience.excludeTagIds,
           woocommerceSegment: audience.woocommerceSegment,
+          shopifySegmentId: audience.shopifySegmentId,
+          lastActivity: audience.lastActivity,
         },
         variables,
         headerMediaUrl,

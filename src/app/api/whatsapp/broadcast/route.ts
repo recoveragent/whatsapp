@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { sendTemplateMessage } from '@/lib/whatsapp/recoverable-template-send'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { isMarketingAllowed } from '@/lib/whatsapp/marketing-consent'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import {
@@ -191,6 +192,13 @@ export async function POST(request: Request) {
           status: 'failed',
           error: 'Invalid phone number format',
         })
+        failedCount++
+        continue
+      }
+
+      if ((!templateRow?.category || templateRow.category.toUpperCase() === 'MARKETING') &&
+          !await isMarketingAllowed(supabase, accountId, recipient.phone).catch(() => false)) {
+        results.push({ phone: recipient.phone, status: 'failed', error: 'WhatsApp marketing opt-out recorded or check unavailable' })
         failedCount++
         continue
       }

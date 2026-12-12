@@ -55,7 +55,7 @@ export interface LastActivityFilter {
 }
 
 export interface AudienceConfig {
-  type: 'all' | 'tags' | 'custom_field' | 'csv' | 'woocommerce';
+  type: 'all' | 'tags' | 'custom_field' | 'csv' | 'woocommerce' | 'shopify';
   tagIds?: string[];
   customField?: CustomFieldFilter;
   csvContacts?: import('@/lib/broadcast-csv').BroadcastCsvContact[];
@@ -63,6 +63,7 @@ export interface AudienceConfig {
   excludeTagIds?: string[];
   /** WooCommerce purchase-behavior segment (woocommerce brands only). */
   woocommerceSegment?: WooCommerceSegmentKey;
+  shopifySegmentId?: string;
   /** Keep only contacts whose last message activity matches. */
   lastActivity?: LastActivityFilter;
 }
@@ -181,6 +182,9 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       contacts = await fetchContactsByIds(supabase, ids);
     } else if (audience.type === 'csv' && audience.csvContacts) {
       contacts = await upsertCsvContacts(supabase, audience.csvContacts);
+    } else if (audience.type === 'shopify' && audience.shopifySegmentId) {
+      const { fetchShopifySegmentContactIds } = await import('@/lib/broadcast-audience');
+      contacts = await fetchContactsByIds(supabase, await fetchShopifySegmentContactIds(audience.shopifySegmentId));
     } else if (audience.type === 'woocommerce' && audience.woocommerceSegment) {
       contacts = await resolveWooCommerceSegmentContacts(
         supabase,
@@ -371,6 +375,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             customField: payload.audience.customField,
             excludeTagIds: payload.audience.excludeTagIds,
             woocommerceSegment: payload.audience.woocommerceSegment,
+            shopifySegmentId: payload.audience.shopifySegmentId,
             lastActivity: payload.audience.lastActivity,
             headerMediaUrl: payload.headerMediaUrl?.trim() || undefined,
           },

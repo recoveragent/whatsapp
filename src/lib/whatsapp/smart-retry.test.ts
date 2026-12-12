@@ -1,3 +1,4 @@
+vi.mock('@/lib/whatsapp/marketing-consent', () => ({ isMarketingAllowed: vi.fn().mockResolvedValue(true) }));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MessageTemplate } from '@/types';

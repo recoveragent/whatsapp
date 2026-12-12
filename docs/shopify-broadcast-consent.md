@@ -1,0 +1,9 @@
+# Shopify customer import and WhatsApp marketing consent
+
+Connected Shopify stores are scanned by the automation scheduler. Each run claims at most five stores. Stores below 25,000 customers use pages of up to 100 customers. Larger stores use a Shopify bulk export and import up to 1,000 records per pass. Existing contacts are matched by account and exact normalized phone; absent contacts are created and linked to their Shopify customer ID. The cursor is saved after an entire page succeeds. Customer sync status appears in the Shopify audience picker. The scheduler and all three migrations must be deployed before the sync can operate.
+
+Marketing broadcasts and their automatic retries check recorded WhatsApp opt-outs before delivery. Shopify WhatsApp consent is imported for reference but is not used to determine eligibility. An unavailable opt-out lookup prevents delivery. This application check does not establish that the recipient has opted in; WhatsApp's messaging policy requires businesses to obtain appropriate opt-in permission.
+
+The webhook recognizes exact English opt-out replies STOP, UNSUBSCRIBE, OPT OUT, CANCEL, END, and QUIT (with optional trailing punctuation). It saves the account-scoped phone suppression before acknowledging Meta; a failed write returns 503 for retry. Suppressions take precedence over Shopify imports and are not automatically cleared. This is not a general natural-language opt-out classifier.
+
+Bulk exports must be enabled for the Shopify app and require the appropriate customer-data access. Exports are processed in bounded batches, checkpointed by byte offset, and retried without using partial failed exports. It can take multiple scheduler ticks to finish an import. The application must be running with its automation scheduler configured as described in `broadcast-scheduling.md`.
