@@ -1189,6 +1189,7 @@ function NodeEditPanelBody({
   onRename,
   onDuplicate,
   onDelete,
+  onClose,
 }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
@@ -1198,27 +1199,30 @@ function NodeEditPanelBody({
   onRename: (newKey: string) => string | null;
   onDuplicate: () => void;
   onDelete: () => void;
+  onClose: () => void;
 }) {
   const meta = nodeMetaFor(node.node_type);
   const Icon = meta.icon;
 
   return (
     <>
-      <div className="shrink-0 border-b border-border px-5 py-4">
-        <div className="flex items-center gap-2 text-popover-foreground">
-          <Icon className={cn("h-4 w-4 shrink-0", meta.color)} />
-          <span className="font-heading text-base font-medium">{meta.label}</span>
-        </div>
-        <NodeKeyField
-          nodeKey={node.node_key}
-          onRename={onRename}
-          className="mt-3"
-        />
-      </div>
-
       <div className="min-h-0 flex-1 overflow-x-auto">
         <NodeConfigForm
           templateLayout
+          templateHeader={
+            <div className="border-border flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-2.5">
+              <div className="text-popover-foreground flex items-center gap-2">
+                <Icon className={cn("h-4 w-4 shrink-0", meta.color)} />
+                <span className="font-heading text-base font-medium">{meta.label}</span>
+              </div>
+              <NodeKeyField
+                inline
+                nodeKey={node.node_key}
+                onRename={onRename}
+                className="min-w-48 flex-1"
+              />
+            </div>
+          }
           node={node}
           allNodes={allNodes}
           showAdvanced={false}
@@ -1228,7 +1232,7 @@ function NodeEditPanelBody({
         />
       </div>
 
-      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-end">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" onClick={onDuplicate}>
             <Copy className="h-3.5 w-3.5" />
@@ -1244,6 +1248,9 @@ function NodeEditPanelBody({
             Delete node
           </Button>
         </div>
+        <Button size="sm" onClick={onClose}>
+          Done
+        </Button>
       </div>
     </>
   );
@@ -1304,6 +1311,7 @@ function NodeEditSheet({
             onRename={onRename}
             onDuplicate={onDuplicate}
             onDelete={onDelete}
+            onClose={onClose}
           />
         </DialogContent>
       </Dialog>

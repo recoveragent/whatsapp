@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
@@ -26,7 +26,6 @@ import {
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
-import type { AiProvider } from '@/lib/ai/types';
 import { DEFAULT_HANDOFF_MESSAGE } from '@/lib/ai/defaults';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
@@ -35,11 +34,6 @@ import { useTranslations } from 'next-intl';
 // Radix Select can't use an empty-string item value, so the "leave
 // unassigned" choice gets a sentinel that maps to null in the payload.
 const HANDOFF_QUEUE = '__queue__';
-
-const PROVIDER_LABEL: Record<AiProvider, string> = {
-  openai: 'OpenAI',
-  anthropic: 'Anthropic (Claude)',
-};
 
 export function AiConfig() {
   const { accountId, accountRole, profileLoading } = useAuth();
@@ -50,9 +44,6 @@ export function AiConfig() {
   const [saving, setSaving] = useState(false);
 
   const [configured, setConfigured] = useState(false);
-  const [provider, setProvider] = useState<AiProvider>('openai');
-  const [model, setModel] = useState('');
-  const [hasStoredKey, setHasStoredKey] = useState(false);
   const [hasStoredEmbeddingsKey, setHasStoredEmbeddingsKey] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState('');
   const [isActive, setIsActive] = useState(false);
@@ -81,20 +72,15 @@ export function AiConfig() {
       }
       if (data.configured) {
         setConfigured(true);
-        setProvider(data.provider);
-        setModel(data.model);
         setSystemPrompt(data.system_prompt ?? '');
         setIsActive(data.is_active);
         setAutoReplyEnabled(data.auto_reply_enabled);
         setMaxPerConversation(data.auto_reply_max_per_conversation ?? 3);
         setHandoffAgentId(data.handoff_agent_id ?? '');
         setHandoffText(data.handoff_message ?? '');
-        setHasStoredKey(Boolean(data.has_key));
         setHasStoredEmbeddingsKey(Boolean(data.has_embeddings_key));
       } else {
         setConfigured(false);
-        setModel('');
-        setHasStoredKey(false);
         setHasStoredEmbeddingsKey(false);
         setSystemPrompt('');
         setIsActive(false);
@@ -165,7 +151,7 @@ export function AiConfig() {
     <div>
       <SettingsPanelHead
         title={t('title')}
-        description="Configure your agent’s behavior and knowledge. The AI model is managed by super admin."
+        description="Configure your agent’s behavior and knowledge."
       />
 
       {!canEdit && (
@@ -175,30 +161,12 @@ export function AiConfig() {
       )}
 
       <div className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="text-primary h-4 w-4" /> WhatsApp AI model
-            </CardTitle>
-            <CardDescription>
-              Managed by your super admin. Contact them to change the model or
-              API keys.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {configured ? (
-              <p className="text-foreground text-sm">
-                {PROVIDER_LABEL[provider]} · {model}
-                {!hasStoredKey && ' · API key missing'}
-              </p>
-            ) : (
-              <p className="text-muted-foreground text-sm">
-                Your super admin needs to configure an AI model for this brand
-                before you can enable replies.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        {!configured && (
+          <p className="border-border bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-sm">
+            Your super admin needs to configure an AI model for this brand
+            before you can enable replies.
+          </p>
+        )}
 
         <Card>
           <CardHeader>

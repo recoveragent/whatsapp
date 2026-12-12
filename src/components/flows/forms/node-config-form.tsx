@@ -110,6 +110,8 @@ function nodeVariableGroups(
 
 interface NodeConfigFormProps {
   templateLayout?: boolean;
+  /** Send-template popup title, placed inside the fields column. */
+  templateHeader?: React.ReactNode;
   node: BuilderNode;
   allNodes: BuilderNode[];
   showAdvanced: boolean;
@@ -130,6 +132,7 @@ export function NodeConfigForm({
   triggerType,
   triggerConfig,
   templateLayout,
+  templateHeader,
 }: NodeConfigFormProps) {
   return (
     <>
@@ -143,6 +146,7 @@ export function NodeConfigForm({
         triggerType={triggerType}
         triggerConfig={triggerConfig}
         templateLayout={templateLayout}
+        templateHeader={templateHeader}
       />
       </NodeVariableGroups.Provider>
       {nodeTypeHasReplyTimeoutSlot(node.node_type) && !(templateLayout && node.node_type === "send_template") ? (
@@ -161,6 +165,7 @@ function NodeConfigBody({
   triggerType,
   triggerConfig,
   templateLayout,
+  templateHeader,
 }: NodeConfigFormProps) {
   const t = useTranslations("Flows.builder.form");
   const cfg = node.config;
@@ -353,6 +358,7 @@ function NodeConfigBody({
         <>
           <SendTemplateFields
             flowLayout={templateLayout}
+            headerSlot={templateHeader}
             additionalFields={templateLayout ? <ReplyTimeoutSection cfg={cfg} onUpdateConfig={onUpdateConfig} /> : undefined}
             creationPurpose={triggerType && isShopifyFulfillmentFlowTrigger(triggerType) ? "tracking" : triggerType && isShopifyCheckoutAbandonmentFlowTrigger(triggerType) ? "checkout" : triggerType && isShopifyOrderFlowTrigger(triggerType) ? "order_status" : "custom"}
             templateName={(cfg as { template_name?: string }).template_name ?? ""}
@@ -370,7 +376,6 @@ function NodeConfigBody({
             currentNodeKey={node.node_key}
             onChange={(patch) => onUpdateConfig({ ...patch })}
             variableGroups={templateVariableGroupsForFlow(triggerType, triggerConfig)}
-            variableHint="Focus a field, then pick a variable from the list. User attributes come from the contact; trigger attributes depend on your flow trigger."
             showFailIfMissingOption
             failIfMissingVariables={
               (cfg as { fail_if_missing_variables?: boolean }).fail_if_missing_variables === true

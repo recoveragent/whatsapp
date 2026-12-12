@@ -21,6 +21,9 @@ import type {
   TemplateSampleValues,
 } from '@/types';
 
+/** Meta rejects any other label on a copy-code button. */
+export const COPY_CODE_BUTTON_TEXT = 'Copy offer code';
+
 export const TEMPLATE_LIMITS = {
   bodyMaxLength: 1024,
   footerMaxLength: 60,
@@ -246,10 +249,12 @@ export function validateButtons(buttons: TemplateButton[] | undefined): void {
 
   for (let i = 0; i < buttons.length; i++) {
     const b = buttons[i];
-    if (!b.text?.trim()) {
+    // A copy-code label is fixed, so whatever was saved on it is ignored.
+    const text = b.type === 'COPY_CODE' ? COPY_CODE_BUTTON_TEXT : b.text;
+    if (!text?.trim()) {
       throw new Error(`Button #${i + 1} (${b.type}) is missing text.`);
     }
-    if (b.text.length > TEMPLATE_LIMITS.buttonTextMaxLength) {
+    if (text.length > TEMPLATE_LIMITS.buttonTextMaxLength) {
       throw new Error(
         `Button #${i + 1} text exceeds ${TEMPLATE_LIMITS.buttonTextMaxLength} chars.`,
       );

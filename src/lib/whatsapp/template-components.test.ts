@@ -104,7 +104,7 @@ describe('buildMetaTemplatePayload', () => {
       { type: 'QUICK_REPLY', text: 'Yes' },
       { type: 'URL', text: 'Track', url: 'https://x/{{1}}', example: ['abc'] },
       { type: 'PHONE_NUMBER', text: 'Call', phone_number: '+15551234567' },
-      { type: 'COPY_CODE', text: 'Copy', example: ['SUMMER20'] },
+      { type: 'COPY_CODE', text: 'Copy offer code', example: ['SUMMER20'] },
     ]);
   });
 

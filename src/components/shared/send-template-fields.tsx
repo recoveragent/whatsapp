@@ -4,15 +4,21 @@ import { paymentTemplateError, paymentOrigins } from "@/lib/payments/template-co
 
 import { CTA_VARIABLES, buttonCtaPurpose, seedCtaMappings, type CtaPurpose } from "@/lib/whatsapp/template-cta";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, RefreshCw, Upload } from "lucide-react";
+import { Info, Loader2, RefreshCw, Upload } from "lucide-react";
 import { toast } from "sonner";
 
-import { OptionalFallbacksContext, VariableFallbackFields, type FallbackInputProps } from "@/components/shared/variable-fallback-fields";
+import { OptionalFallbacksContext, type FallbackInputProps } from "@/components/shared/variable-fallback-fields";
+import { FieldCard, VariableValueField } from "@/components/shared/template-variable-field";
+import {
+  placeholderContext,
+  sampleTemplateBody,
+  usesLinkSuffix,
+  variableLabels,
+} from "@/lib/flows/template-field-display";
 import { Switch } from "@/components/ui/switch";
 import {
   isMediaFallbackUrl,
   MEDIA_FALLBACK_MESSAGE,
-  preserveVariableFallbacks,
   withoutVariableFallbacks,
 } from "@/lib/flows/variable-fallback";
 import { Input } from "@/components/ui/input";
@@ -37,7 +43,6 @@ import {
   urlButtonsNeedingSuffix,
   type TemplateQuickReplyButton,
 } from "@/lib/flows/template-buttons";
-import { TemplateVariablePicker } from "@/components/shared/template-variable-picker";
 import { TemplateMobilePreview } from "@/components/shared/template-mobile-preview";
 import { NextNodeRow } from "@/components/flows/forms/fields";
 import type { BuilderNode } from "@/components/flows/shared";
@@ -58,6 +63,8 @@ export interface SendTemplateFieldsValue {
 interface SendTemplateFieldsProps {
   flowLayout?: boolean;
   additionalFields?: import("react").ReactNode;
+  /** Flow popup title, shown above the fields so the preview keeps full height. */
+  headerSlot?: import("react").ReactNode;
   /** Payment collection templates cannot branch on customer quick replies. */
   allowQuickReplies?: boolean;
   creationPurpose?: CtaPurpose;
@@ -70,9 +77,7 @@ interface SendTemplateFieldsProps {
   allNodes?: BuilderNode[];
   currentNodeKey?: string;
   onChange: (patch: SendTemplateFieldsValue) => void;
-  /** Extra hint shown above variable inputs (flows vs automations). */
-  variableHint?: string;
-  /** Grouped variables for the picker sidebar. */
+  /** Grouped variables offered by each field's picker. */
   variableGroups?: TemplateVariableGroup[];
   /** Offer "fail the message when a variable is empty" (makes fallbacks optional). */
   showFailIfMissingOption?: boolean;
@@ -85,6 +90,8 @@ function bodyPlaceholders(body: string): string[] {
     .sort((a, b) => Number(a.replace(/\D/g, "")) - Number(b.replace(/\D/g, "")))
     .map((m) => m.replace(/^\{\{|\}\}$/g, ""));
 }
+
+const PRODUCT_IMAGE_TOKEN = "{{ vars.product_image }}";
 
 const MEDIA_HEADER_TYPES = ["image", "video", "document"] as const;
 type MediaHeaderType = (typeof MEDIA_HEADER_TYPES)[number];
@@ -175,18 +182,22 @@ function ImageFallbackUpload({ id, fallback, invalid, onChange }: FallbackInputP
 function HeaderMediaField({
   mediaHeaderType,
   value,
-  active,
-  onFocus,
+  groups,
   onChange,
 }: {
   mediaHeaderType: MediaHeaderType;
   value: string;
-  active: boolean;
-  onFocus: () => void;
+  groups: TemplateVariableGroup[];
   onChange: (url: string) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const isImage = mediaHeaderType === "image";
+  const dynamic = value.includes("{{");
+  const hasProductImage = groups.some((g) =>
+    g.options.some((o) => o.token === PRODUCT_IMAGE_TOKEN),
+  );
+  const help = `Sent as the message header. ${isImage ? "Upload a JPEG or PNG up to 5 MB, choose an image variable, or paste" : "Choose a variable or paste"} a public HTTPS link.`;
 
   async function handleHeaderImageFile(file: File) {
     setUploading(true);
@@ -196,9 +207,38 @@ function HeaderMediaField({
   }
 
   return (
-    <div>
-      {mediaHeaderType === "image" && (
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+    <FieldCard
+      title={`Header ${mediaHeaderType}`}
+      aside={
+        <span role="img" aria-label={help} title={help}>
+          <Info className="h-3.5 w-3.5" />
+        </span>
+      }
+    >
+      {isImage && hasProductImage && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Header image source">
+          <Button
+            type="button"
+            size="sm"
+            variant={dynamic ? "secondary" : "ghost"}
+            aria-pressed={dynamic}
+            onClick={() => { if (!dynamic) onChange(PRODUCT_IMAGE_TOKEN); }}
+          >
+            Product image
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={dynamic ? "ghost" : "secondary"}
+            aria-pressed={!dynamic}
+            onClick={() => { if (dynamic) onChange(""); }}
+          >
+            Same image for all
+          </Button>
+        </div>
+      )}
+      {isImage && !dynamic && (
+        <div className="flex flex-wrap items-center gap-2">
           <input
             ref={fileRef}
             type="file"
@@ -210,6 +250,14 @@ function HeaderMediaField({
               e.target.value = "";
             }}
           />
+          {isStaticMediaUrl(value) && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={value.trim()}
+              alt="Header image"
+              className="h-10 w-10 shrink-0 rounded-md border border-border object-cover"
+            />
+          )}
           <Button
             type="button"
             variant="outline"
@@ -222,91 +270,24 @@ function HeaderMediaField({
             ) : (
               <Upload className="h-3.5 w-3.5" />
             )}
-            Upload image
+            {isStaticMediaUrl(value) ? "Replace image" : "Upload image"}
           </Button>
-          <span className="text-[10px] text-muted-foreground">
-            JPEG or PNG, ≤5 MB — or paste a public URL / variable below
-          </span>
         </div>
       )}
-      <VariableMappingInput label={`Header media URL (${mediaHeaderType})`} value={value} onFocus={onFocus} onChange={onChange}
-        placeholder="{{ vars.product_image }} or https://…" active={active}
-        imageFallback={mediaHeaderType === "image"} />
-      {mediaHeaderType === "image" &&
-        isStaticMediaUrl(value) && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={value.trim()}
-            alt="Header preview"
-            className="mt-2 max-h-28 rounded-md border border-border object-contain"
-          />
-        )}
-      <p className="mt-1 text-[10px] text-muted-foreground">
-        Public URL sent as the template header at send time. Upload a JPEG/PNG
-        for a static image, map{" "}
-        <span className="font-mono">Product image</span> from trigger attributes
-        for Shopify orders, or paste any public HTTPS link.
-      </p>
-    </div>
-  );
-}
-
-/** Side-by-side variable inputs + picker when the panel is wide enough. */
-const VARIABLE_FIELDS_LAYOUT =
-  "grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-[minmax(0,1fr)_240px]";
-
-function variableInputClass(active: boolean) {
-  return cn(
-    "h-auto min-h-8 w-full min-w-0 bg-muted py-1.5 font-mono text-xs leading-normal",
-    active && "ring-1 ring-primary",
-  );
-}
-
-function VariableMappingInput({
-  value,
-  onChange,
-  onFocus,
-  active,
-  placeholder,
-  label,
-  imageFallback = false,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  onFocus: () => void;
-  active: boolean;
-  placeholder?: string;
-  /** Fallbacks are uploaded images (header media) instead of text. */
-  imageFallback?: boolean;
-}) {
-  return (
-    <div className="grid min-w-0 grid-cols-1 items-start gap-2 @min-[26rem]:grid-cols-2">
-      <label className="min-w-0 space-y-1">
-        <span className="block text-xs text-muted-foreground">{label}</span>
-        <textarea
-          rows={withoutVariableFallbacks(value).length > 36 ? 2 : 1}
-          value={withoutVariableFallbacks(value)}
-          title={withoutVariableFallbacks(value)}
-          onFocus={onFocus}
-          onChange={(e) => onChange(preserveVariableFallbacks(e.target.value, value))}
-          placeholder={placeholder}
-          className={cn(
-            variableInputClass(active),
-            "min-h-10 resize-none break-all rounded-lg border border-input outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-          )}
-        />
-      </label>
-      <VariableFallbackFields
+      <VariableValueField
+        ariaLabel={`header ${mediaHeaderType} link`}
         value={value}
         onChange={onChange}
-        {...(imageFallback && {
+        groups={groups}
+        placeholder="Or paste a public https:// link"
+        fallbackLabel={isImage ? "If there is no image, use" : "If empty, use"}
+        {...(isImage && {
           FallbackInput: ImageFallbackUpload,
           invalidMessage: MEDIA_FALLBACK_MESSAGE,
           isValidFallback: isMediaFallbackUrl,
         })}
       />
-    </div>
+    </FieldCard>
   );
 }
 
@@ -373,6 +354,7 @@ export function useApprovedTemplates() {
 export function SendTemplateFields({
   flowLayout = false,
   additionalFields,
+  headerSlot,
   allowQuickReplies = true,
   creationPurpose = "custom",
   paymentProvider,
@@ -384,7 +366,6 @@ export function SendTemplateFields({
   allNodes = [],
   currentNodeKey = "",
   onChange,
-  variableHint = "Select a variable and enter its required fallback beside it. The fallback is used when the value is empty.",
   variableGroups = [],
   showFailIfMissingOption = false,
   failIfMissingVariables = false,
@@ -399,7 +380,6 @@ export function SendTemplateFields({
     [approvedTemplates, allowQuickReplies],
   );
   const lang = language || "en_US";
-  const [activeField, setActiveField] = useState<string | null>(null);
   const [freshTemplate, setFreshTemplate] = useState<MessageTemplate | null>(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -457,9 +437,16 @@ export function SendTemplateFields({
   // Seed header media for IMAGE/VIDEO/DOCUMENT templates. Prefer the
   // Shopify product image token when available; otherwise reuse the
   // template sample URL (same idea as broadcast personalization).
+  const seededHeaderRef = useRef<string | null>(null);
   useEffect(() => {
     if (!selectedTemplate || !mediaHeaderType) return;
-    if (variables.header_media?.trim()) return;
+    const seedKey = `${currentNodeKey}:${selectedTemplate.id}`;
+    // Marked only once a value is present, so a concurrent update cannot drop the seed.
+    if (variables.header_media?.trim()) {
+      seededHeaderRef.current = seedKey;
+      return;
+    }
+    if (seededHeaderRef.current === seedKey) return;
 
     const hasProductImage = variableGroups.some((g) =>
       g.options.some((o) => o.token.includes("vars.product_image")),
@@ -476,10 +463,8 @@ export function SendTemplateFields({
       buttons,
       next_node_key: nextNodeKey,
     });
-    // Only re-run when the template / trigger vars change — avoid
-    // clobbering a URL the user already cleared or edited.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mediaHeaderType, selectedTemplate?.id, variableGroups]);
+  }, [mediaHeaderType, selectedTemplate?.id, variableGroups, variables.header_media]);
 
   const urlSuffixButtons = useMemo(
     () => urlButtonsNeedingSuffix(selectedTemplate),
@@ -585,21 +570,6 @@ export function SendTemplateFields({
     }
   };
 
-  const insertToken = (token: string) => {
-    const field =
-      activeField ??
-      placeholders[0] ??
-      (isMediaHeaderType(selectedTemplate?.header_type)
-        ? "header_media"
-        : "header_1");
-    if (!field) return;
-    onChange({
-      template_name: templateName,
-      language: lang,
-      variables: { ...variables, [field]: token },
-    });
-  };
-
   const hasVariableFields =
     placeholders.length > 0 ||
     !!mediaHeaderType ||
@@ -616,8 +586,12 @@ export function SendTemplateFields({
       toTemplateOptionValue(t.name, t.language ?? "en_US") === currentValue,
   );
 
+  // The popup title must stay visible in the loading and empty states too.
+  const withHeader = (content: import("react").ReactNode) =>
+    headerSlot ? <>{headerSlot}<div className="p-5">{content}</div></> : content;
+
   if (loading) {
-    return (
+    return withHeader(
       <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         Loading templates…
@@ -629,14 +603,14 @@ export function SendTemplateFields({
 
   if (templates.length === 0) {
     if (!allowQuickReplies) {
-      return (
+      return withHeader(
         <div className="space-y-2">{createTemplateLink}<p className="text-xs text-muted-foreground">
           No compatible approved templates found. Create a payment template without
           quick-reply buttons in Settings → Templates, then sync templates.
         </p></div>
       );
     }
-    return (
+    return withHeader(
       <div className="space-y-3">
         {createTemplateLink}
         <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -675,8 +649,16 @@ export function SendTemplateFields({
     );
   }
 
+  const setVariable = (field: string, next: string) =>
+    onChange({
+      template_name: templateName,
+      language: lang,
+      variables: { ...variables, [field]: next },
+    });
+  const labels = variableLabels(variableGroups);
+
   const preview = selectedTemplate ? (
-          <div className="rounded-md border border-border bg-muted/30 p-3">
+          <div className={flowLayout ? undefined : "rounded-md border border-border bg-muted/30 p-3"}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <p className="text-xs font-medium text-foreground">Preview</p>
               <Badge
@@ -686,11 +668,11 @@ export function SendTemplateFields({
                 {selectedTemplate.category}
               </Badge>
               <span className="text-[10px] text-muted-foreground">
-                As seen on customer&apos;s phone
+                With sample values
               </span>
             </div>
             <TemplateMobilePreview
-              bodyText={renderPreviewBody(selectedTemplate.body_text, variables)}
+              bodyText={sampleTemplateBody(selectedTemplate.body_text, variables, labels)}
               headerType={selectedTemplate.header_type}
               headerContent={
                 selectedTemplate.header_type === "text" &&
@@ -751,8 +733,10 @@ export function SendTemplateFields({
 
   return (
     <OptionalFallbacksContext.Provider value={failOnMissing}>
-    <div className={cn("@container min-w-0", flowLayout ? "grid h-full min-h-0 min-w-[900px] grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)]" : "space-y-3")}>
-      <div className={flowLayout ? "min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain p-5" : "space-y-3"}>
+    <div className={cn("@container min-w-0", flowLayout ? "grid h-full min-h-0 min-w-[720px] grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "space-y-3")}>
+      <div className={flowLayout ? "flex min-h-0 min-w-0 flex-col" : "contents"}>
+      {flowLayout && headerSlot}
+      <div className={flowLayout ? "min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-5" : "space-y-3"}>
       {createTemplateLink}
       <div>
         <label className="mb-1 block text-xs text-muted-foreground">Template</label>
@@ -837,191 +821,63 @@ export function SendTemplateFields({
               </div>
             ) : null,
           )}
-          {placeholders.length > 0 && (
-            <div className={flowLayout ? "space-y-3" : VARIABLE_FIELDS_LAYOUT}>
-              <div className="min-w-0 space-y-2">
-                <p className="text-[11px] text-muted-foreground">{variableHint}</p>
-                {placeholders.map((key) => (
-                  <div key={key} className="min-w-0">
-                    <VariableMappingInput label={`Variable {{${key}}}`}
-                      value={variables[key] ?? ""}
-                      onFocus={() => setActiveField(key)}
-                      onChange={(next) =>
-                        onChange({
-                          template_name: templateName,
-                          language: lang,
-                          variables: { ...variables, [key]: next },
-                        })
-                      }
-                      placeholder="Select from the list →"
-                      active={activeField === key}
-                    />
-                  </div>
-                ))}
-
-                {mediaHeaderType && (
-                  <HeaderMediaField
-                    mediaHeaderType={mediaHeaderType}
-                    value={variables.header_media ?? ""}
-                    active={activeField === "header_media"}
-                    onFocus={() => setActiveField("header_media")}
-                    onChange={(header_media) =>
-                      onChange({
-                        template_name: templateName,
-                        language: lang,
-                        variables: { ...variables, header_media },
-                      })
-                    }
-                  />
-                )}
-
-                {selectedTemplate.header_type === "text" &&
-                  selectedTemplate.header_content &&
-                  extractVariableIndices(selectedTemplate.header_content).length > 0 && (
-                    <div>
-                      <VariableMappingInput label="Header variable"
-                        value={variables.header_1 ?? ""}
-                        onFocus={() => setActiveField("header_1")}
-                        onChange={(next) =>
-                          onChange({
-                            template_name: templateName,
-                            language: lang,
-                            variables: { ...variables, header_1: next },
-                          })
-                        }
-                        placeholder="Header {{1}} value"
-                        active={activeField === "header_1"}
-                      />
-                    </div>
-                  )}
-
-                {urlSuffixButtons.map((slot) => (
-                  <div key={`button_${slot.index}`}>
-                    <VariableMappingInput label={`URL button “${slot.text}” — suffix for {{1}}`}
-                      value={variables[`button_${slot.index}`] ?? ""}
-                      onFocus={() => setActiveField(`button_${slot.index}`)}
-                      onChange={(next) =>
-                        onChange({
-                          template_name: templateName,
-                          language: lang,
-                          variables: {
-                            ...variables,
-                            [`button_${slot.index}`]: next,
-                          },
-                        })
-                      }
-                      placeholder={(() => { const button = normalizeTemplateButtons(selectedTemplate.buttons)[slot.index]; const purpose = button ? buttonCtaPurpose(button) : "custom"; return purpose === "custom" ? "Select a URL variable" : CTA_VARIABLES[purpose]; })()}
-                      active={activeField === `button_${slot.index}`}
-                    />
-                    <p className="mt-1 text-[10px] text-muted-foreground">
-                      Static part of the button URL stays in the template. This
-                      value replaces {`{{1}}`} at send time.
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {!flowLayout && variableGroups.length > 0 && (
-                <TemplateVariablePicker
+          {placeholders.map((key) => {
+            const context = placeholderContext(selectedTemplate.body_text, key);
+            return (
+              <FieldCard key={key} title={`Variable ${key}`} aside={context && `“${context}”`}>
+                <VariableValueField
+                  ariaLabel={`variable ${key}`}
+                  value={variables[key] ?? ""}
+                  onChange={(next) => setVariable(key, next)}
                   groups={variableGroups}
-                  onInsert={insertToken}
-                  className="@min-[36rem]:sticky @min-[36rem]:top-0"
                 />
-              )}
-            </div>
+                {usesLinkSuffix(variables[key] ?? "") && (
+                  <p role="alert" className="text-[11px] text-amber-600 dark:text-amber-400">
+                    This is a link ending meant for a button. Customers would see a
+                    piece of a link in the message text.
+                  </p>
+                )}
+              </FieldCard>
+            );
+          })}
+
+          {mediaHeaderType && (
+            <HeaderMediaField
+              mediaHeaderType={mediaHeaderType}
+              value={variables.header_media ?? ""}
+              groups={variableGroups}
+              onChange={(header_media) => setVariable("header_media", header_media)}
+            />
           )}
 
-          {placeholders.length === 0 &&
-            selectedTemplate.header_type === "text" &&
+          {selectedTemplate.header_type === "text" &&
             selectedTemplate.header_content &&
             extractVariableIndices(selectedTemplate.header_content).length > 0 && (
-              <div className={flowLayout ? "space-y-3" : VARIABLE_FIELDS_LAYOUT}>
-                <div className="min-w-0">
-                  <VariableMappingInput label="Header variable"
-                    value={variables.header_1 ?? ""}
-                    onFocus={() => setActiveField("header_1")}
-                    onChange={(next) =>
-                      onChange({
-                        template_name: templateName,
-                        language: lang,
-                        variables: { ...variables, header_1: next },
-                      })
-                    }
-                    placeholder="Header {{1}} value"
-                    active={activeField === "header_1"}
-                  />
-                </div>
-                {!flowLayout && variableGroups.length > 0 && (
-                  <TemplateVariablePicker
-                    groups={variableGroups}
-                    onInsert={insertToken}
-                  />
-                )}
-              </div>
+              <FieldCard title="Header variable" aside={`“${selectedTemplate.header_content}”`}>
+                <VariableValueField
+                  ariaLabel="header variable"
+                  value={variables.header_1 ?? ""}
+                  onChange={(next) => setVariable("header_1", next)}
+                  groups={variableGroups}
+                />
+              </FieldCard>
             )}
 
-          {placeholders.length === 0 && mediaHeaderType && (
-            <div className={flowLayout ? "space-y-3" : VARIABLE_FIELDS_LAYOUT}>
-              <div className="min-w-0">
-                <HeaderMediaField
-                  mediaHeaderType={mediaHeaderType}
-                  value={variables.header_media ?? ""}
-                  active={activeField === "header_media"}
-                  onFocus={() => setActiveField("header_media")}
-                  onChange={(header_media) =>
-                    onChange({
-                      template_name: templateName,
-                      language: lang,
-                      variables: { ...variables, header_media },
-                    })
-                  }
-                />
-              </div>
-              {!flowLayout && variableGroups.length > 0 && (
-                <TemplateVariablePicker
+          {urlSuffixButtons.map((slot) => {
+            const button = normalizeTemplateButtons(selectedTemplate.buttons)[slot.index];
+            const purpose = button ? buttonCtaPurpose(button) : "custom";
+            return (
+              <FieldCard key={`button_${slot.index}`} title={`“${slot.text}” button`} aside="Link ending">
+                <VariableValueField
+                  ariaLabel={`${slot.text} button link ending`}
+                  value={variables[`button_${slot.index}`] ?? ""}
+                  onChange={(next) => setVariable(`button_${slot.index}`, next)}
                   groups={variableGroups}
-                  onInsert={insertToken}
+                  placeholder={purpose === "custom" ? "Choose a link variable" : CTA_VARIABLES[purpose]}
                 />
-              )}
-            </div>
-          )}
-
-          {placeholders.length === 0 && urlSuffixButtons.length > 0 && (
-            <div className={flowLayout ? "space-y-3" : VARIABLE_FIELDS_LAYOUT}>
-              <div className="min-w-0 space-y-2">
-                {urlSuffixButtons.map((slot) => (
-                  <div key={`button_${slot.index}`}>
-                    <VariableMappingInput label={`URL button “${slot.text}” — suffix for {{1}}`}
-                      value={variables[`button_${slot.index}`] ?? ""}
-                      onFocus={() => setActiveField(`button_${slot.index}`)}
-                      onChange={(next) =>
-                        onChange({
-                          template_name: templateName,
-                          language: lang,
-                          variables: {
-                            ...variables,
-                            [`button_${slot.index}`]: next,
-                          },
-                        })
-                      }
-                      placeholder="{{ vars.tracking_url_redirect_suffix }}"
-                      active={activeField === `button_${slot.index}`}
-                    />
-                    <p className="mt-1 text-[10px] text-muted-foreground">
-                      Static part of the button URL stays in the template. This
-                      value replaces {`{{1}}`} at send time.
-                    </p>
-                  </div>
-                ))}
-              </div>
-              {!flowLayout && variableGroups.length > 0 && (
-                <TemplateVariablePicker
-                  groups={variableGroups}
-                  onInsert={insertToken}
-                />
-              )}
-            </div>
-          )}
+              </FieldCard>
+            );
+          })}
 
           {hasQuickReplies && allNodes.length > 0 && (
             <div className="space-y-2">
@@ -1080,11 +936,9 @@ export function SendTemplateFields({
       )}
       {additionalFields}
       </div>
+      </div>
       {flowLayout && (
         <>
-          <aside aria-label="Template variables" className="min-h-0 overflow-y-auto overscroll-contain border-l border-border p-3">
-            <TemplateVariablePicker groups={variableGroups} onInsert={insertToken} />
-          </aside>
           <aside aria-label="Template preview" className="min-h-0 overflow-y-auto overscroll-contain border-l border-border bg-muted/30 p-3">
             {preview ?? <p className="text-xs text-muted-foreground">Select a template to preview it.</p>}
           </aside>
