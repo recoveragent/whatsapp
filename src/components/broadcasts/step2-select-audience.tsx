@@ -492,7 +492,7 @@ export function Step2SelectAudience({
             <p className="text-sm font-medium">Shopify customer segments</p>
             <Button type="button" variant="outline" size="sm" onClick={() => void fetchShopifySegments(true)} disabled={loadingShopify}>Refresh</Button>
           </div>
-          {shopifySyncAt && <p className="text-xs text-muted-foreground">Segments last refreshed {new Date(shopifySyncAt).toLocaleString()}{shopifySyncError ? ` · ${shopifySyncError}` : ''}</p>}
+          {shopifySyncAt && <p className="text-xs text-muted-foreground">Segments last refreshed {new Date(shopifySyncAt).toLocaleString()}{shopifySyncError ? ` Â· ${shopifySyncError}` : ''}</p>}
           {customerSync && <p className="text-xs text-muted-foreground">{customerSync.error ? customerSync.error : customerSync.inProgress ? 'Shopify customer import in progress.' : customerSync.completedAt ? `Customer import last completed ${new Date(customerSync.completedAt).toLocaleString()}.` : 'Customer import is waiting to start.'}</p>}
           <p className="text-xs text-muted-foreground">Only existing CRM contacts with an exactly matching Shopify phone number are included. Scheduled audiences are captured when scheduled. Marketing sends exclude contacts with a recorded opt-out.</p>
           {loadingShopify ? <Loader2 className="h-5 w-5 animate-spin" /> : shopifyError ? <p className="text-sm text-destructive">{shopifyError}</p> : (
@@ -802,7 +802,7 @@ export function Step2SelectAudience({
         )}
         {audience.type === 'shopify' && !loadingCount && !countError && shopifyBreakdown && (
           <p className="mt-2 text-xs text-muted-foreground">
-            Shopify members: {shopifyBreakdown.members.toLocaleString()} · Missing or too-short phone: {shopifyBreakdown.missingPhone.toLocaleString()} · Duplicate phones: {shopifyBreakdown.duplicatePhones.toLocaleString()} · No CRM match: {shopifyBreakdown.unmatchedPhones.toLocaleString()}
+            Shopify members: {shopifyBreakdown.members.toLocaleString()} Â· Missing or too-short phone: {shopifyBreakdown.missingPhone.toLocaleString()} Â· Duplicate phones: {shopifyBreakdown.duplicatePhones.toLocaleString()} Â· No CRM match: {shopifyBreakdown.unmatchedPhones.toLocaleString()}
           </p>
         )}
       </div>
