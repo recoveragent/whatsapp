@@ -5,6 +5,7 @@ import { Copy, ExternalLink, ImageIcon, Phone } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { isMediaHeaderType } from "@/lib/inbox/template-message-display";
+import { COPY_CODE_BUTTON_TEXT } from "@/lib/whatsapp/template-validators";
 import type { TemplateButton } from "@/types";
 import { WhatsAppFormattedText } from "./whatsapp-formatted-text";
 
@@ -31,7 +32,7 @@ function PreviewButton({ button }: { button: TemplateButton }) {
   return (
     <div className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-center text-[13px] font-medium text-[#008069]">
       {icon}
-      <span>{button.text}</span>
+      <span>{button.type === "COPY_CODE" ? COPY_CODE_BUTTON_TEXT : button.text}</span>
     </div>
   );
 }

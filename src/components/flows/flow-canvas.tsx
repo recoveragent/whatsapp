@@ -1206,21 +1206,23 @@ function NodeEditPanelBody({
 
   return (
     <>
-      <div className="shrink-0 border-b border-border px-5 py-4">
-        <div className="flex items-center gap-2 text-popover-foreground">
-          <Icon className={cn("h-4 w-4 shrink-0", meta.color)} />
-          <span className="font-heading text-base font-medium">{meta.label}</span>
-        </div>
-        <NodeKeyField
-          nodeKey={node.node_key}
-          onRename={onRename}
-          className="mt-3"
-        />
-      </div>
-
       <div className="min-h-0 flex-1 overflow-x-auto">
         <NodeConfigForm
           templateLayout
+          templateHeader={
+            <div className="border-border flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-2.5">
+              <div className="text-popover-foreground flex items-center gap-2">
+                <Icon className={cn("h-4 w-4 shrink-0", meta.color)} />
+                <span className="font-heading text-base font-medium">{meta.label}</span>
+              </div>
+              <NodeKeyField
+                inline
+                nodeKey={node.node_key}
+                onRename={onRename}
+                className="min-w-48 flex-1"
+              />
+            </div>
+          }
           node={node}
           allNodes={allNodes}
           showAdvanced={false}

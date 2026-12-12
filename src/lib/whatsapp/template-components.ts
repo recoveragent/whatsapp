@@ -12,6 +12,7 @@
 
 import type { TemplatePayload } from './template-validators';
 import type { TemplateButton } from '@/types';
+import { COPY_CODE_BUTTON_TEXT } from './template-validators';
 
 export interface MetaComponent {
   type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS';
@@ -102,7 +103,7 @@ function buildButtonPayload(b: TemplateButton): MetaButtonPayload {
     case 'PHONE_NUMBER':
       return { type: 'PHONE_NUMBER', text: b.text, phone_number: b.phone_number };
     case 'COPY_CODE':
-      return { type: 'COPY_CODE', text: b.text, example: [b.example] };
+      return { type: 'COPY_CODE', text: COPY_CODE_BUTTON_TEXT, example: [b.example] };
   }
 }
 

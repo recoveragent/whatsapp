@@ -61,6 +61,7 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import { getWhatsAppTrackingButtonUrlTemplate } from '@/lib/shopify/tracking-redirect';
 import {
+  COPY_CODE_BUTTON_TEXT,
   extractVariableIndices,
   TEMPLATE_LIMITS,
 } from '@/lib/whatsapp/template-validators';
@@ -170,7 +171,7 @@ function emptyButton(type: TemplateButton['type']): TemplateButton {
     case 'PHONE_NUMBER':
       return { type: 'PHONE_NUMBER', text: '', phone_number: '' };
     case 'COPY_CODE':
-      return { type: 'COPY_CODE', text: '', example: '' };
+      return { type: 'COPY_CODE', text: COPY_CODE_BUTTON_TEXT, example: '' };
   }
 }
 
@@ -1079,7 +1080,9 @@ export function AdminTemplatePushPanel() {
                     </Button>
                   </div>
                   <Input
-                    value={btn.text}
+                    value={btn.type === 'COPY_CODE' ? COPY_CODE_BUTTON_TEXT : btn.text}
+                    disabled={btn.type === 'COPY_CODE'}
+                    title={btn.type === 'COPY_CODE' ? 'WhatsApp sets this text' : undefined}
                     onChange={(e) => updateButton(i, { text: e.target.value })}
                     placeholder="Button text"
                     maxLength={TEMPLATE_LIMITS.buttonTextMaxLength}

@@ -54,6 +54,7 @@ import type {
 } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
 import {
+  COPY_CODE_BUTTON_TEXT,
   extractVariableIndices,
   TEMPLATE_LIMITS,
 } from '@/lib/whatsapp/template-validators';
@@ -142,7 +143,7 @@ function emptyButton(type: TemplateButton['type']): TemplateButton {
     case 'PHONE_NUMBER':
       return { type: 'PHONE_NUMBER', text: '', phone_number: '' };
     case 'COPY_CODE':
-      return { type: 'COPY_CODE', text: '', example: '' };
+      return { type: 'COPY_CODE', text: COPY_CODE_BUTTON_TEXT, example: '' };
   }
 }
 
@@ -1160,12 +1161,6 @@ export function TemplateManager() {
                         {t('addButton')}
                       </Button>
                     </div>
-                    <TemplateCtaSuggestions
-                      key={editingId ?? 'new'}
-                      initialPurpose={creationPurpose}
-                      buttons={form.buttons}
-                      onChange={buttons => setForm(prev => ({ ...prev, buttons }))}
-                    />
                     {form.buttons.length === 0 ? (
                       <p className="text-[11px] text-muted-foreground">
                         {t('buttonsLimit', { max: TEMPLATE_LIMITS.maxButtonsTotal })}
@@ -1224,7 +1219,9 @@ export function TemplateManager() {
                               </Select>
                               <Input
                                 placeholder={t('btnLabelPlaceholder')}
-                                value={btn.text}
+                                value={btn.type === 'COPY_CODE' ? COPY_CODE_BUTTON_TEXT : btn.text}
+                                disabled={btn.type === 'COPY_CODE'}
+                                title={btn.type === 'COPY_CODE' ? 'WhatsApp sets this text' : undefined}
                                 maxLength={TEMPLATE_LIMITS.buttonTextMaxLength}
                                 onChange={(e) =>
                                   updateButton(i, { text: e.target.value })
@@ -1243,6 +1240,20 @@ export function TemplateManager() {
                             </div>
                             {btn.type === 'URL' && (
                               <div className="space-y-1 pl-1">
+                                <TemplateCtaSuggestions
+                                  // Rows are keyed by position, so reset when the list changes.
+                                  key={`${editingId ?? 'new'}-${i}-${form.buttons.length}`}
+                                  initialPurpose={creationPurpose}
+                                  button={btn}
+                                  onApply={(next) =>
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      buttons: prev.buttons.map((b, index) =>
+                                        index === i ? next : b,
+                                      ),
+                                    }))
+                                  }
+                                />
                                 <Input
                                   placeholder={t.raw('urlPlaceholder')}
                                   value={btn.url}

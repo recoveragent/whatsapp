@@ -63,6 +63,8 @@ export interface SendTemplateFieldsValue {
 interface SendTemplateFieldsProps {
   flowLayout?: boolean;
   additionalFields?: import("react").ReactNode;
+  /** Flow popup title, shown above the fields so the preview keeps full height. */
+  headerSlot?: import("react").ReactNode;
   /** Payment collection templates cannot branch on customer quick replies. */
   allowQuickReplies?: boolean;
   creationPurpose?: CtaPurpose;
@@ -352,6 +354,7 @@ export function useApprovedTemplates() {
 export function SendTemplateFields({
   flowLayout = false,
   additionalFields,
+  headerSlot,
   allowQuickReplies = true,
   creationPurpose = "custom",
   paymentProvider,
@@ -583,8 +586,12 @@ export function SendTemplateFields({
       toTemplateOptionValue(t.name, t.language ?? "en_US") === currentValue,
   );
 
+  // The popup title must stay visible in the loading and empty states too.
+  const withHeader = (content: import("react").ReactNode) =>
+    headerSlot ? <>{headerSlot}<div className="p-5">{content}</div></> : content;
+
   if (loading) {
-    return (
+    return withHeader(
       <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         Loading templates…
@@ -596,14 +603,14 @@ export function SendTemplateFields({
 
   if (templates.length === 0) {
     if (!allowQuickReplies) {
-      return (
+      return withHeader(
         <div className="space-y-2">{createTemplateLink}<p className="text-xs text-muted-foreground">
           No compatible approved templates found. Create a payment template without
           quick-reply buttons in Settings → Templates, then sync templates.
         </p></div>
       );
     }
-    return (
+    return withHeader(
       <div className="space-y-3">
         {createTemplateLink}
         <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -651,7 +658,7 @@ export function SendTemplateFields({
   const labels = variableLabels(variableGroups);
 
   const preview = selectedTemplate ? (
-          <div className="rounded-md border border-border bg-muted/30 p-3">
+          <div className={flowLayout ? undefined : "rounded-md border border-border bg-muted/30 p-3"}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <p className="text-xs font-medium text-foreground">Preview</p>
               <Badge
@@ -727,7 +734,9 @@ export function SendTemplateFields({
   return (
     <OptionalFallbacksContext.Provider value={failOnMissing}>
     <div className={cn("@container min-w-0", flowLayout ? "grid h-full min-h-0 min-w-[720px] grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "space-y-3")}>
-      <div className={flowLayout ? "min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain p-5" : "space-y-3"}>
+      <div className={flowLayout ? "flex min-h-0 min-w-0 flex-col" : "contents"}>
+      {flowLayout && headerSlot}
+      <div className={flowLayout ? "min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-5" : "space-y-3"}>
       {createTemplateLink}
       <div>
         <label className="mb-1 block text-xs text-muted-foreground">Template</label>
@@ -926,6 +935,7 @@ export function SendTemplateFields({
         </>
       )}
       {additionalFields}
+      </div>
       </div>
       {flowLayout && (
         <>

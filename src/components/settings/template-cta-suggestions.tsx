@@ -22,26 +22,23 @@ import {
   type CtaPurpose,
 } from '@/lib/whatsapp/template-cta';
 
+/** Fills in one URL button for a known kind of link. */
 export function TemplateCtaSuggestions({
-  buttons,
-  onChange,
+  button,
+  onApply,
   initialPurpose = 'custom',
 }: {
-  buttons: TemplateButton[];
-  onChange: (buttons: TemplateButton[]) => void;
+  button: Extract<TemplateButton, { type: 'URL' }>;
+  onApply: (button: TemplateButton) => void;
   initialPurpose?: CtaPurpose;
 }) {
-  const firstUrl = buttons.find((b) => b.type === 'URL');
   const [purpose, setPurpose] = useState<CtaPurpose>(
-    firstUrl ? buttonCtaPurpose(firstUrl) : initialPurpose
+    button.url ? buttonCtaPurpose(button) : initialPurpose
   );
   const [storeUrl, setStoreUrl] = useState(() => {
-    if (
-      firstUrl?.type === 'URL' &&
-      ['checkout', 'order_status'].includes(buttonCtaPurpose(firstUrl))
-    ) {
+    if (['checkout', 'order_status'].includes(buttonCtaPurpose(button))) {
       try {
-        return new URL(firstUrl.url).origin;
+        return new URL(button.url).origin;
       } catch {
         /* Ask for a valid origin below. */
       }
@@ -51,11 +48,9 @@ export function TemplateCtaSuggestions({
   const [gateway, setGateway] = useState<
     'razorpay' | 'cashfree' | 'cashfree_sandbox'
   >(
-    firstUrl?.type === 'URL' &&
-      firstUrl.url.includes('payments-test.cashfree.com')
+    button.url.includes('payments-test.cashfree.com')
       ? 'cashfree_sandbox'
-      : firstUrl?.type === 'URL' &&
-          firstUrl.url.includes('payments.cashfree.com')
+      : button.url.includes('payments.cashfree.com')
         ? 'cashfree'
         : 'razorpay'
   );
@@ -65,15 +60,7 @@ export function TemplateCtaSuggestions({
       const site =
         getConfiguredSiteUrl() ||
         (typeof window !== 'undefined' ? window.location.origin : '');
-      const button = suggestedCta(purpose, site, storeUrl, gateway);
-      const index = buttons.findIndex((b) => b.type === 'URL');
-      if (index < 0 && buttons.length >= 10)
-        throw new Error('Remove a button before adding a suggested CTA.');
-      onChange(
-        index < 0
-          ? [...buttons, button]
-          : buttons.map((b, i) => (i === index ? button : b))
-      );
+      onApply(suggestedCta(purpose, site, storeUrl, gateway));
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -83,26 +70,26 @@ export function TemplateCtaSuggestions({
     }
   }
   return (
-    <div className="border-border space-y-2 rounded-lg border border-dashed p-3">
+    <div className="space-y-2">
       <label className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-muted-foreground">Quick add a link button</span>
+        <span className="text-muted-foreground">Link opens</span>
         <Select
-          value={purpose === 'custom' ? null : purpose}
+          value={purpose}
           onValueChange={(v) => {
             if (isCtaPurpose(v)) setPurpose(v);
           }}
         >
           <SelectTrigger className="bg-background min-w-48 flex-1">
-            <SelectValue placeholder="Choose what it opens">
-              {(value: CtaPurpose | null) =>
-                value ? CTA_LABELS[value] : 'Choose what it opens'
+            <SelectValue>
+              {(value: CtaPurpose) =>
+                value === 'custom' ? 'Custom link' : CTA_LABELS[value]
               }
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {CTA_PURPOSES.filter((p) => p !== 'custom').map((p) => (
+            {CTA_PURPOSES.map((p) => (
               <SelectItem key={p} value={p}>
-                {CTA_LABELS[p]}
+                {p === 'custom' ? 'Custom link' : CTA_LABELS[p]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -137,7 +124,7 @@ export function TemplateCtaSuggestions({
               </label>
             )}
             <Button type="button" size="sm" variant="outline" onClick={apply}>
-              {firstUrl ? 'Replace link button' : 'Add'}
+              Fill in link
             </Button>
           </div>
           <p className="text-muted-foreground text-[11px]">
