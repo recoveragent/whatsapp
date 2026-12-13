@@ -3,7 +3,7 @@
 import { paymentTemplateError, paymentOrigins } from "@/lib/payments/template-compatibility";
 
 import { CTA_VARIABLES, buttonCtaPurpose, seedCtaMappings, type CtaPurpose } from "@/lib/whatsapp/template-cta";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Info, Loader2, RefreshCw, Upload } from "lucide-react";
 import { toast } from "sonner";
 
@@ -306,8 +306,11 @@ export function renderPreviewBody(
   });
 }
 
+export const LibraryTemplatesContext = createContext<MessageTemplate[] | null>(null);
+
 export function useApprovedTemplates() {
   const { accountId } = useAuth();
+  const libraryTemplates = useContext(LibraryTemplatesContext);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [reloadToken, setReloadToken] = useState(0);
@@ -319,6 +322,7 @@ export function useApprovedTemplates() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      if (libraryTemplates !== null) return;
       if (!accountId) {
         setTemplates([]);
         setLoading(false);
@@ -346,9 +350,9 @@ export function useApprovedTemplates() {
     return () => {
       cancelled = true;
     };
-  }, [reloadToken, accountId]);
+  }, [reloadToken, accountId, libraryTemplates]);
 
-  return { templates, loading, reload };
+  return { templates: libraryTemplates ?? templates, loading: libraryTemplates === null && loading, reload };
 }
 
 export function SendTemplateFields({
@@ -371,6 +375,7 @@ export function SendTemplateFields({
   failIfMissingVariables = false,
 }: SendTemplateFieldsProps) {
   const failOnMissing = showFailIfMissingOption && failIfMissingVariables;
+  const isLibrary = useContext(LibraryTemplatesContext) !== null;
   const { accountId } = useAuth();
   const { templates: approvedTemplates, loading, reload } = useApprovedTemplates();
   const templates = useMemo(
@@ -399,7 +404,7 @@ export function SendTemplateFields({
   }, [templates, templateName, lang, freshTemplate]);
 
   useEffect(() => {
-    if (!templateName || !accountId) {
+    if (isLibrary || !templateName || !accountId) {
       setFreshTemplate(null);
       return;
     }
@@ -423,7 +428,7 @@ export function SendTemplateFields({
     return () => {
       cancelled = true;
     };
-  }, [templateName, lang, accountId]);
+  }, [templateName, lang, accountId, isLibrary]);
 
   const placeholders = useMemo(
     () => (selectedTemplate ? bodyPlaceholders(selectedTemplate.body_text) : []),
@@ -599,14 +604,15 @@ export function SendTemplateFields({
     );
   }
 
-  const createTemplateLink = <a href={`/settings?tab=templates&templatePurpose=${creationPurpose}`} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Create {creationPurpose === "custom" ? "a" : creationPurpose.replace('_', ' ')} template</a>;
+  const createTemplateLink = isLibrary
+    ? <a href="/admin/templates" target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Manage template library</a>
+    : <a href={`/settings?tab=templates&templatePurpose=${creationPurpose}`} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Create {creationPurpose === "custom" ? "a" : creationPurpose.replace('_', ' ')} template</a>;
 
   if (templates.length === 0) {
     if (!allowQuickReplies) {
       return withHeader(
         <div className="space-y-2">{createTemplateLink}<p className="text-xs text-muted-foreground">
-          No compatible approved templates found. Create a payment template without
-          quick-reply buttons in Settings → Templates, then sync templates.
+          {isLibrary ? "No compatible library templates found. Add a payment template without quick-reply buttons to the template library." : "No compatible approved templates found. Create a payment template without quick-reply buttons in Settings → Templates, then sync templates."}
         </p></div>
       );
     }
@@ -614,8 +620,7 @@ export function SendTemplateFields({
       <div className="space-y-3">
         {createTemplateLink}
         <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          No approved templates found. Sync templates from Settings → Templates
-          after approving them in Meta.
+          {isLibrary ? "No templates found in the template library." : "No approved templates found. Sync templates from Settings → Templates after approving them in Meta."}
         </p>
         <div>
           <label className="mb-1 block text-xs text-muted-foreground">
@@ -697,8 +702,8 @@ export function SendTemplateFields({
             />
             {!hasQuickReplies && otherButtons.length > 0 && (
               <p className="mt-3 text-[10px] text-muted-foreground">
-                Only quick-reply buttons can branch the flow. Re-sync templates
-                in Settings → Templates if quick replies are missing.
+                Only quick-reply buttons can branch the flow.
+                {!isLibrary && " Re-sync templates in Settings → Templates if quick replies are missing."}
               </p>
             )}
             {!hasQuickReplies &&
@@ -711,7 +716,7 @@ export function SendTemplateFields({
                       ? 'This template has no quick-reply buttons, so the flow continues after sending. Select a template with quick replies if you need reply branches.'
                       : 'Payment confirmation comes from Razorpay. Use a payment URL button or map a body variable to the payment link.'}
                   </p>
-                  <Button
+                  {!isLibrary && <Button
                     type="button"
                     variant="outline"
                     size="sm"
@@ -725,7 +730,7 @@ export function SendTemplateFields({
                       <RefreshCw className="mr-1.5 h-3 w-3" />
                     )}
                     Sync templates from Meta
-                  </Button>
+                  </Button>}
                 </div>
               )}
           </div>

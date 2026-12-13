@@ -7,6 +7,9 @@ import { FlowCanvas } from "@/components/flows/flow-canvas";
 import { FlowEditorProvider, useFlowEditor } from "@/components/flows/flow-editor-state";
 import type { FlowSnapshot } from "@/lib/flows/clone-flow-snapshot";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
+import { LibraryTemplatesContext } from "@/components/shared/send-template-fields";
+import type { AdminTemplatePreset } from "@/lib/whatsapp/admin-template-presets";
+import type { MessageTemplate } from "@/types";
 
 function Toolbar() {
   const router = useRouter();
@@ -23,6 +26,7 @@ function Toolbar() {
 export default function GlobalFlowEditor() {
   const { slug } = useParams<{ slug: string }>();
   const [snapshot, setSnapshot] = useState<FlowSnapshot | null>(null);
+  const [templates, setTemplates] = useState<MessageTemplate[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
@@ -32,14 +36,38 @@ export default function GlobalFlowEditor() {
       .catch(err => { if (!cancelled) setError(err.message); });
     return () => { cancelled = true; };
   }, [slug]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/admin/templates")
+      .then(async res => { if (!res.ok) throw new Error("Could not load template library"); return res.json(); })
+      .then((data: { presets: AdminTemplatePreset[] }) => {
+        if (!cancelled) setTemplates(data.presets.map(preset => ({
+          id: preset.slug,
+          user_id: "",
+          created_at: "",
+          name: preset.name,
+          category: preset.category,
+          language: preset.language,
+          header_type: preset.header_format === "none" ? undefined : preset.header_format,
+          header_content: preset.header_content,
+          header_media_url: preset.header_media_url,
+          body_text: preset.body_text,
+          footer_text: preset.footer_text,
+          buttons: preset.buttons,
+          sample_values: { body: preset.body_samples, header: preset.header_sample ? [preset.header_sample] : [] },
+        })));
+      })
+      .catch(err => { if (!cancelled) setError(err.message); });
+    return () => { cancelled = true; };
+  }, []);
   if (error) return <p className="p-6">{error}</p>;
-  if (!snapshot) return <p className="p-6">Loading global flow…</p>;
+  if (!snapshot || !templates) return <p className="p-6">Loading global flow…</p>;
   const flow = { ...snapshot, id: slug, status: "draft", execution_count: 0 } as unknown as FlowRow;
   const nodes = snapshot.nodes as FlowNodeRow[];
-  return <FlowEditorProvider initialFlow={flow} initialNodes={nodes} saveUrl={`/api/admin/flows/presets/${encodeURIComponent(slug)}`}>
+  return <LibraryTemplatesContext.Provider value={templates}><FlowEditorProvider initialFlow={flow} initialNodes={nodes} saveUrl={`/api/admin/flows/presets/${encodeURIComponent(slug)}`}>
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <Toolbar />
       <div className="relative mx-4 min-h-[500px] flex-1 overflow-hidden rounded-xl border bg-card-2"><FlowCanvas /></div>
     </div>
-  </FlowEditorProvider>;
+  </FlowEditorProvider></LibraryTemplatesContext.Provider>;
 }
