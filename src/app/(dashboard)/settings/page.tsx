@@ -21,7 +21,6 @@ import { TemplateManager } from '@/components/settings/template-manager';
 import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
 import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
 import { InboxFollowupSettings } from '@/components/settings/inbox-followup-settings';
-import { InboxMagicMessageSettings } from '@/components/settings/inbox-magic-message-settings';
 import { SmartRetrySettings } from '@/components/settings/smart-retry-settings';
 import { DealsSettings } from '@/components/settings/deals-settings';
 import { MembersTab } from '@/components/settings/members-tab';
@@ -115,7 +114,6 @@ function SettingsPageInner() {
     inbox: (
       <>
         <SmartRetrySettings />
-        <InboxMagicMessageSettings />
         <InboxFollowupSettings />
       </>
     ),
