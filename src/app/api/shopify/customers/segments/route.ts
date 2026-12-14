@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { assertEcommercePlatform } from '@/lib/ecommerce/assert-platform';
 import { listShopifySegments, resolveShopifySegmentAudience } from '@/lib/shopify/broadcast-segments';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export async function GET(request: Request) {
   try {
@@ -24,7 +25,25 @@ export async function GET(request: Request) {
       if (!refresh && cached?.status === 'connected' && cached.shop_domain === cached.segment_cache_shop_domain && cached.segment_synced_at && Array.isArray(cached.segment_cache)) {
         return NextResponse.json({ segments: cached.segment_cache, syncedAt: cached.segment_synced_at, syncError: cached.segment_sync_error, customerSync });
       }
-      return NextResponse.json({ segments: await listShopifySegments(ctx.supabase, ctx.accountId), syncedAt: new Date().toISOString(), customerSync });
+      if (!cached || cached.status !== 'connected' || !cached.shop_domain) {
+        return NextResponse.json({ error: 'Connect Shopify to use customer segments.' }, { status: 404 });
+      }
+      const segments = await listShopifySegments(ctx.supabase, ctx.accountId);
+      const completedAt = new Date();
+      const syncedAt = completedAt.toISOString();
+      // The connection lookup above is account-scoped. Cache writes also support workspace members.
+      const { data: saved, error: saveError } = await supabaseAdmin().from('shopify_config')
+        .update({
+          segment_cache: segments,
+          segment_cache_shop_domain: cached.shop_domain,
+          segment_synced_at: syncedAt,
+          segment_next_sync_at: new Date(completedAt.getTime() + 60 * 60_000).toISOString(),
+          segment_sync_error: null,
+        })
+        .eq('account_id', ctx.accountId).eq('status', 'connected').eq('shop_domain', cached.shop_domain)
+        .select('account_id').maybeSingle();
+      if (saveError || !saved) throw new Error('Could not save synced Shopify segments.');
+      return NextResponse.json({ segments, syncedAt, customerSync });
     } catch (err) {
       console.error('[shopify segments]', err);
       return NextResponse.json({ error: 'Could not load Shopify segments. Check your connection and customer-data permissions, then retry.' }, { status: 502 });
