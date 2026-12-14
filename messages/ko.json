@@ -375,8 +375,6 @@
       "phoneHint": "국가 코드를 포함하세요. 예: 미국은 +1",
       "emailLabel": "이메일",
       "emailPlaceholder": "jane@example.com",
-      "companyLabel": "회사",
-      "companyPlaceholder": "Acme Corp",
       "tagsLabel": "태그",
       "tagsPlaceholder": "태그 선택...",
       "noTagsFound": "태그를 찾을 수 없습니다.",

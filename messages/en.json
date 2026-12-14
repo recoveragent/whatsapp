@@ -375,8 +375,6 @@
       "phoneHint": "Include country code, e.g. +1 for US",
       "emailLabel": "Email",
       "emailPlaceholder": "jane@example.com",
-      "companyLabel": "Company",
-      "companyPlaceholder": "Acme Corp",
       "tagsLabel": "Tags",
       "tagsPlaceholder": "Select tags...",
       "noTagsFound": "No tags found.",
