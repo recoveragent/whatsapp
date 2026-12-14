@@ -279,6 +279,7 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
       case "http_fetch":
       case "update_contact_field":
       case "assign_conversation":
+      case "shopify_order_tag":
       case "create_deal":
       case "close_conversation": {
         const next = (cfg as { next_node_key?: string }).next_node_key;
@@ -348,6 +349,7 @@ export function outgoingSlots(node: BuilderNode): OutgoingSlot[] {
     case "http_fetch":
     case "update_contact_field":
     case "assign_conversation":
+    case "shopify_order_tag":
     case "create_deal":
     case "close_conversation":
     case "set_tag": {
@@ -497,6 +499,7 @@ export function applyEdgeConnection(
     case "http_fetch":
     case "update_contact_field":
     case "assign_conversation":
+    case "shopify_order_tag":
     case "create_deal":
     case "close_conversation":
     case "collect_input":
@@ -691,6 +694,7 @@ function patchedConfigRenamedKeyInner(
     case "http_fetch":
     case "update_contact_field":
     case "assign_conversation":
+    case "shopify_order_tag":
     case "create_deal":
     case "close_conversation":
     case "collect_input":
@@ -848,6 +852,7 @@ function patchedConfigWithoutKeyInner(
     case "http_fetch":
     case "update_contact_field":
     case "assign_conversation":
+    case "shopify_order_tag":
     case "create_deal":
     case "close_conversation":
     case "collect_input":

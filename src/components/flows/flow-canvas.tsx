@@ -1423,6 +1423,7 @@ const ADD_NODE_TYPES: NodeType[] = [
   'send_webhook',
   'update_contact_field',
   'assign_conversation',
+  'shopify_order_tag',
   'create_deal',
   'close_conversation',
   'ai_agent',

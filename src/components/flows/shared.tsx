@@ -77,6 +77,7 @@ export type NodeType =
   | "send_flow"
   | "condition"
   | "switch"
+  | "shopify_order_tag"
   | "set_tag"
   | "handoff"
   | "ai_agent"
@@ -212,6 +213,13 @@ export const NODE_META: Record<
     blurb: "Multi-way branch on rules",
     category: "logic",
   },
+  shopify_order_tag: {
+    label: "Shopify order tag",
+    icon: Tag,
+    color: "text-emerald-400",
+    blurb: "Adds or removes tags on the Shopify order in this run",
+    category: "logic",
+  },
   set_tag: {
     label: 'Tag contact',
     icon: Tag,
@@ -339,6 +347,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   send_flow: { l: 0.62, c: 0.16, h: 280 },
   condition: { l: 0.72, c: 0.15, h: 65 },
   switch: { l: 0.68, c: 0.14, h: 290 },
+  shopify_order_tag: { l: 0.68, c: 0.15, h: 160 },
   set_tag: { l: 0.65, c: 0.15, h: 350 },
   handoff: { l: 0.65, c: 0.17, h: 16 },
   ai_agent: { l: 0.62, c: 0.17, h: 300 },
@@ -681,6 +690,10 @@ export function summarizeNode(
       return count > 0
         ? `${count} branch${count === 1 ? "" : "es"} + else`
         : "No branches configured";
+    }
+    case "shopify_order_tag": {
+      const tags = typeof cfg.tags === "string" ? cfg.tags.trim() : "";
+      return tags ? `${cfg.mode === "remove" ? "Remove" : "Add"} ${tags}` : "Enter Shopify order tags";
     }
     case 'set_tag': {
       const mode = cfg.mode === 'remove' ? (t ? t('modeRemove') : 'Remove') : (t ? t('modeAdd') : 'Add');

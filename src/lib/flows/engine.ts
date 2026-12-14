@@ -251,6 +251,7 @@ export function isAutoAdvancing(node_type: string): boolean {
     node_type === "http_fetch" ||
     node_type === "update_contact_field" ||
     node_type === "assign_conversation" ||
+    node_type === "shopify_order_tag" ||
     node_type === "create_deal" ||
     node_type === "close_conversation"
   );

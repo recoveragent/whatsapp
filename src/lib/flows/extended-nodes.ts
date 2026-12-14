@@ -11,10 +11,14 @@ import type {
   ContactFieldMapping,
   FlowNodeRow,
   FlowRunRow,
+  ShopifyOrderTagNodeConfig,
   UpdateContactFieldNodeConfig,
 } from './types'
 import { engineSendTemplate } from '@/lib/automations/meta-send'
 import { ensureFlowOutboundPersisted } from '@/lib/flows/backfill-outbound-prompt'
+import { addOrderTags, removeOrderTags } from '@/lib/shopify/admin-api'
+import { decrypt } from '@/lib/whatsapp/encryption'
+import { parseShopifyOrderTags, shopifyOrderTagConfigError } from './shopify-order-tag-config'
 import { ensureConversation } from '@/lib/shopify/ensure-contact'
 import { buildSendTimeParamsFromVariables, isDynamicHeaderMediaMapping } from '@/lib/flows/template-send-params'
 import { resolveFlowProductImageUrl } from '@/lib/flows/resolve-product-image'
@@ -131,6 +135,7 @@ const EXTENDED_NODE_TYPES = new Set([
   'http_fetch',
   'update_contact_field',
   'assign_conversation',
+  'shopify_order_tag',
   'create_deal',
   'close_conversation',
 ])
@@ -426,6 +431,36 @@ export async function executeExtendedNode(
             })
           }
         }
+        return { kind: 'continue', nextKey: c.next_node_key }
+      }
+      case 'shopify_order_tag': {
+        const issue = shopifyOrderTagConfigError(cfg)
+        if (issue) return { kind: 'error', message: issue.message }
+
+        const c = cfg as unknown as ShopifyOrderTagNodeConfig
+        const id = String(run.vars.shopify_order_id ?? '').trim()
+        const orderId = /^(?:gid:\/\/shopify\/Order\/)?([1-9]\d*)$/.exec(id)?.[1]
+        if (!orderId) {
+          return { kind: 'error', message: 'This run has no Shopify order ID.' }
+        }
+
+        const { data: store, error } = await db
+          .from('shopify_config')
+          .select('shop_domain, access_token, status')
+          .eq('account_id', run.account_id)
+          .maybeSingle()
+        if (error) throw new Error(error.message)
+        if (store?.status !== 'connected' || !store.shop_domain || !store.access_token) {
+          return { kind: 'error', message: 'Connect this brand’s Shopify store to update order tags.' }
+        }
+
+        const updateTags = c.mode === 'remove' ? removeOrderTags : addOrderTags
+        await updateTags(
+          store.shop_domain,
+          decrypt(store.access_token),
+          orderId,
+          parseShopifyOrderTags(c.tags),
+        )
         return { kind: 'continue', nextKey: c.next_node_key }
       }
       case 'create_deal': {

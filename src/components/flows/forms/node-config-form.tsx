@@ -324,6 +324,35 @@ function NodeConfigBody({
         />
       );
 
+    case "shopify_order_tag":
+      return (
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="shopify-tag-mode" className="mb-1 block text-xs text-muted-foreground">Action</label>
+            <Select value={cfg.mode === "remove" ? "remove" : "add"} onValueChange={(mode) => onUpdateConfig({ mode })}>
+              <SelectTrigger id="shopify-tag-mode" className="bg-muted"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="add">Add tags</SelectItem>
+                <SelectItem value="remove">Remove tags</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <label htmlFor="shopify-order-tags" className="mb-1 block text-xs text-muted-foreground">Tags</label>
+            <Input
+              id="shopify-order-tags"
+              className="bg-muted"
+              value={typeof cfg.tags === "string" ? cfg.tags : ""}
+              onChange={(event) => onUpdateConfig({ tags: event.target.value })}
+              placeholder="COD confirmed, Address verified"
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Separate multiple tags with commas. This action uses the Shopify order associated with the run.
+          </p>
+        </div>
+      );
+
     case "set_tag":
       return (
         <SetTagForm

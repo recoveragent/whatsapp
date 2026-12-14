@@ -268,6 +268,8 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         ],
         default_next: "",
       };
+    case "shopify_order_tag":
+      return { mode: "add", tags: "", next_node_key: "" };
     case "set_tag":
       return { mode: "add", tag_id: "", next_node_key: "" };
     case "handoff":

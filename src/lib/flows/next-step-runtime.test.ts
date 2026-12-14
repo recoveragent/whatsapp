@@ -143,6 +143,10 @@ vi.mock('@/lib/automations/meta-send', () => ({
 vi.mock('./resolve-product-image', () => ({
   resolveFlowProductImageUrl: vi.fn(),
 }));
+vi.mock('@/lib/whatsapp/encryption', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/whatsapp/encryption')>(),
+  decrypt: () => 'test-token',
+}));
 
 import {
   dispatchInboundToFlows,
@@ -280,6 +284,44 @@ describe('independent Next step and no-response timeout', () => {
     expect(h.completeRecoveryOrder).toHaveBeenCalledTimes(1);
     expect(h.sends).toContain('Order placed');
   });
+  it.each([
+    ['add', 'tagsAdd'],
+    ['remove', 'tagsRemove'],
+  ])('can %s Shopify order tags after a customer replies', async (mode, mutation) => {
+    const id = 'gid://shopify/Order/123';
+    const fetchShopify = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      data: { [mutation]: { node: { id }, userErrors: [] } },
+    }));
+    vi.stubGlobal('fetch', fetchShopify);
+    try {
+      h.tables.shopify_config = [{
+        account_id: 'account', status: 'connected', shop_domain: 'test.myshopify.com', access_token: 'encrypted',
+      }];
+      h.tables.flow_nodes = [
+        node('confirmation', 'send_buttons', {
+          text: 'Confirm your address?',
+          buttons: [{ reply_id: 'yes', title: 'Yes', next_node_key: 'tag' }],
+        }),
+        node('tag', 'shopify_order_tag', { mode, tags: ' COD confirmed, COD confirmed, ', next_node_key: 'end' }),
+        node('end', 'end', {}),
+      ];
+      await startFlowForExternalEvent({
+        flow, contactId: 'contact', conversationId: 'conversation', initialVars: { shopify_order_id: '123' },
+      });
+      expect(fetchShopify).not.toHaveBeenCalled();
+      await reply({ kind: 'interactive_reply', reply_id: 'yes', reply_title: 'Yes', meta_message_id: 'tag-reply' });
+      expect(fetchShopify).toHaveBeenCalledTimes(1);
+      const [, request] = fetchShopify.mock.calls[0];
+      expect(JSON.parse(String(request?.body))).toMatchObject({
+        query: expect.stringContaining(mutation),
+        variables: { id, tags: ['COD confirmed'] },
+      });
+      expect(h.tables.flow_runs[0].status).toBe('completed');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('uses the approved Cashfree template when a pending draft shares its name', async () => {
     h.tables.flow_nodes[0] = node('confirmation', 'send_template', { next_node_key: 'end', variables: {} });
     const approved = { status: 'APPROVED', id: 'tpl', user_id: 'user', account_id: 'account', name: 'confirmation', language: 'en_US', body_text: 'Advance.', buttons: [{ type: 'URL', text: 'Pay now', url: 'https://payments.cashfree.com/{{1}}', url_purpose: 'payment' }] };

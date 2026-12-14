@@ -36,6 +36,7 @@ import { CHECKOUT_RECOVERY_BRANCHES, checkoutRecoveryConfigErrors } from './chec
  * `node_key`; trigger-scoped use `scope: 'trigger'`.
  */
 
+import { shopifyOrderTagConfigError } from "./shopify-order-tag-config";
 import { PAYMENT_BRANCHES, paymentConfigErrors } from "./payment-config";
 import { validateConditionPredicate, isShopifySubject } from "./conditions";
 import type { ConditionNodeConfig, ConditionPredicate } from "./types";
@@ -1759,6 +1760,7 @@ function validateNode(
     case "http_fetch":
     case "update_contact_field":
     case "assign_conversation":
+    case "shopify_order_tag":
     case "create_deal":
     case "close_conversation": {
       const cfg = node.config as { next_node_key?: string; url?: string };
@@ -1771,6 +1773,12 @@ function validateNode(
             field: "url",
             message: "Outbound webhook node needs a URL.",
           });
+        }
+      }
+      if (node.node_type === "shopify_order_tag") {
+        const issue = shopifyOrderTagConfigError(node.config);
+        if (issue) {
+          issues.push({ severity: "error", scope: "node", node_key: node.node_key, ...issue });
         }
       }
       if (node.node_type === "create_deal") {
@@ -1959,6 +1967,7 @@ function outgoingReplyEdges(node: NodeInput): string[] {
     case "http_fetch":
     case "update_contact_field":
     case "assign_conversation":
+    case "shopify_order_tag":
     case "create_deal":
     case "close_conversation":
     case "collect_input":

@@ -404,6 +404,12 @@ export interface CreateDealNodeConfig {
   next_node_key: string;
 }
 
+export interface ShopifyOrderTagNodeConfig {
+  mode: "add" | "remove";
+  tags: string;
+  next_node_key: string;
+}
+
 export interface CloseConversationNodeConfig {
   next_node_key: string;
 }
@@ -451,6 +457,7 @@ export type FlowNodeConfig =
   | { node_type: "update_contact_field"; config: UpdateContactFieldNodeConfig }
   | { node_type: "assign_conversation"; config: AssignConversationNodeConfig }
   | { node_type: "create_deal"; config: CreateDealNodeConfig }
+  | { node_type: "shopify_order_tag"; config: ShopifyOrderTagNodeConfig }
   | { node_type: "close_conversation"; config: CloseConversationNodeConfig }
   | { node_type: "end"; config: EndNodeConfig };
 

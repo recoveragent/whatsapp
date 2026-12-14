@@ -434,16 +434,39 @@ export async function addOrderTags(
   orderId: string,
   tags: string[],
 ): Promise<void> {
+  await updateOrderTags(shopDomain, accessToken, orderId, tags, 'tagsAdd');
+}
+
+export async function removeOrderTags(
+  shopDomain: string,
+  accessToken: string,
+  orderId: string,
+  tags: string[],
+): Promise<void> {
+  await updateOrderTags(shopDomain, accessToken, orderId, tags, 'tagsRemove');
+}
+
+async function updateOrderTags(
+  shopDomain: string,
+  accessToken: string,
+  orderId: string,
+  tags: string[],
+  mutation: 'tagsAdd' | 'tagsRemove',
+): Promise<void> {
   if (!tags.length) return;
-  const data = await shopifyGraphql<{ data?: { tagsAdd?: ShopifyUserErrors } }>(
+  const data = await shopifyGraphql<{
+    data?: Partial<Record<typeof mutation, ShopifyUserErrors & { node?: { id?: string } | null }>>;
+  }>(
     shopDomain,
     accessToken,
     `mutation ($id: ID!, $tags: [String!]!) {
-      tagsAdd(id: $id, tags: $tags) { userErrors { field message } }
+      ${mutation}(id: $id, tags: $tags) { node { id } userErrors { field message } }
     }`,
     { id: `gid://shopify/Order/${orderId}`, tags },
   );
-  throwUserErrors(data.data?.tagsAdd);
+  const result = data.data?.[mutation];
+  throwUserErrors(result);
+  if (!result?.node?.id) throw new Error('Shopify did not confirm the order tag update.');
 }
 
 interface ShopifyCustomerSearchHit {
