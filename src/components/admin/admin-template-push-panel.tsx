@@ -59,7 +59,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useAuth } from '@/hooks/use-auth';
-import { getWhatsAppTrackingButtonUrlTemplate } from '@/lib/shopify/tracking-redirect';
+import { TemplateCtaSuggestions } from '@/components/settings/template-cta-suggestions';
+import { buttonCtaPurpose, CTA_LABELS } from '@/lib/whatsapp/template-cta';
 import {
   COPY_CODE_BUTTON_TEXT,
   extractVariableIndices,
@@ -799,7 +800,7 @@ export function AdminTemplatePushPanel() {
           next[index] = {
             ...current,
             ...(patch.text !== undefined && { text: patch.text }),
-            ...(patch.url !== undefined && { url: patch.url }),
+            ...(patch.url !== undefined && { url: patch.url, url_purpose: 'custom' }),
             ...(patch.example !== undefined && { example: patch.example }),
           };
           break;
@@ -1089,6 +1090,19 @@ export function AdminTemplatePushPanel() {
                   />
                   {btn.type === 'URL' ? (
                     <div className="space-y-1">
+                      <TemplateCtaSuggestions
+                        key={`${selectedPresetSlug ?? ''}-${sourceTemplateId}-${i}-${form.buttons.length}`}
+                        button={btn}
+                        initialPurpose={buttonCtaPurpose(btn)}
+                        onApply={(next) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            buttons: prev.buttons.map((button, index) =>
+                              index === i ? next : button,
+                            ),
+                          }))
+                        }
+                      />
                       <Input
                         value={btn.url}
                         onChange={(e) =>
@@ -1106,13 +1120,9 @@ export function AdminTemplatePushPanel() {
                         />
                       ) : null}
                       <p className="text-[10px] text-muted-foreground">
-                        Order tracking: use{' '}
-                        <span className="font-mono">
-                          {getWhatsAppTrackingButtonUrlTemplate()}
-                        </span>
-                        . Map button {`{{1}}`} to{' '}
-                        {`{{ vars.tracking_url_redirect_suffix }}`} at send
-                        time.
+                        {buttonCtaPurpose(btn) === 'custom'
+                          ? 'Custom URL: map its variable manually in the flow. A static URL sends the same link to every customer.'
+                          : `${CTA_LABELS[buttonCtaPurpose(btn)]}: the flow will suggest the matching URL variable.`}
                       </p>
                     </div>
                   ) : null}
