@@ -105,6 +105,19 @@ interface WhatsAppMessage {
    * payload and mirrors the label into it).
    */
   button?: { text?: string; payload?: string }
+  /**
+   * Present on `type: 'errors'` / `type: 'unsupported'` — Meta received
+   * something from the customer that it can't relay over the Cloud API
+   * (e.g. a native UPI payment, poll, view-once media, a contact/product
+   * share, or a message from a client that lacks the feature). Code is
+   * usually 131051 ("Message type is not currently supported").
+   */
+  errors?: Array<{
+    code?: number
+    title?: string
+    message?: string
+    error_data?: { details?: string }
+  }>
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
   /**
@@ -1514,6 +1527,23 @@ async function parseMessageContent(
         ...empty,
         contentText: label || payload,
         interactiveReplyId: payload || label,
+      }
+    }
+
+    case 'errors':
+    case 'unsupported': {
+      // Meta couldn't deliver the customer's content to us. Surface what
+      // Meta said instead of the opaque "[Unsupported message type: errors]",
+      // so agents know to ask the customer to resend as text/photo.
+      const err = message.errors?.[0]
+      const reason = err?.error_data?.details || err?.title || err?.message
+      const code = err?.code ? ` (code ${err.code})` : ''
+      console.warn(
+        `[webhook] inbound type=${message.type} id=${message.id} errors=${JSON.stringify(message.errors ?? [])}`,
+      )
+      return {
+        ...empty,
+        contentText: `[Customer sent something WhatsApp couldn't deliver${reason ? `: ${reason}` : ''}${code}. Ask them to resend as text or a photo.]`,
       }
     }
 
