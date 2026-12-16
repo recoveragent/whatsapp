@@ -45,6 +45,7 @@ export interface SsoIdentity {
   user_id?: string;
   company_id?: string;
   roles?: unknown;
+  brand_team_managed?: boolean;
 }
 
 export interface RecoverAgentShopifyConnection {
@@ -175,6 +176,7 @@ export function parseSsoConsumeResponse(raw: unknown): SsoConsumeResponse {
       user_id: asNonEmptyString(identityObj.user_id),
       company_id: asNonEmptyString(identityObj.company_id),
       roles: identityObj.roles,
+      ...(identityObj.brand_team_managed === true ? { brand_team_managed: true } : {}),
     },
     hashed_token: hashed,
     signup_workspace: parseSignupWorkspace(body.signup_workspace),
@@ -347,17 +349,26 @@ export async function completeSsoLogin(
   }
 
   const consumed = await consumeSsoTicket(trimmed);
+  const identity = consumed.identity;
+  let sessionEmail = identity.email;
+  if (identity.brand_team_managed) {
+    const { data, error } = await supabaseAdmin().rpc("dashboard_team_login_email", {
+      p_user_id: identity.user_id, p_company_id: identity.company_id,
+    });
+    if (error || typeof data !== "string" || !data) throw new SsoError("WhatsApp access has not been provisioned for this brand.");
+    sessionEmail = data;
+  }
 
   // Prefer the dashboard-issued hash whenever it is present. Detecting the
   // shared project by hostname misses custom Supabase domains; a hash from
   // a different project simply fails verify and we fall through.
-  if (consumed.hashed_token) {
+  if (consumed.hashed_token && sessionEmail === identity.email) {
     const verified = await verifyTokenHash(supabase, consumed.hashed_token);
     if (verified.ok) return consumed;
     console.error("[sso] hashed_token verify failed:", verified.message);
   }
 
-  await createSessionFromIdentity(supabase, consumed.identity);
+  await createSessionFromIdentity(supabase, { ...identity, email: sessionEmail });
   return consumed;
 }
 
