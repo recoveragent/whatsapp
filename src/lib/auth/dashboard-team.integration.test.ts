@@ -13,14 +13,15 @@ it('revokes an active profile and ignores an older grant for the same brand', as
       CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
       CREATE SCHEMA auth;
       CREATE TYPE public.account_role_enum AS ENUM ('owner','admin','agent','viewer');
-      CREATE TABLE auth.users(id uuid PRIMARY KEY,email text);
+      CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb DEFAULT '{}');
       CREATE TABLE public.accounts(id uuid PRIMARY KEY,dashboard_company_id uuid,parent_brand_id uuid);
-      CREATE TABLE public.profiles(user_id uuid PRIMARY KEY,email text,account_id uuid,account_role public.account_role_enum);
+      CREATE TABLE public.profiles(user_id uuid PRIMARY KEY,email text,full_name text NOT NULL,account_id uuid,account_role public.account_role_enum);
       CREATE TABLE public.organization_members(user_id uuid);
       INSERT INTO public.accounts VALUES ('${account}','${company}',NULL);
       INSERT INTO auth.users VALUES ('${user}','${email}');
     `);
-    await db.exec(await readFile('supabase/migrations/20261216120100_dashboard_team.sql', 'utf8'));
+    await db.exec(await readFile('supabase/migrations/20261216105816_dashboard_team.sql', 'utf8'));
+    await db.exec(await readFile('supabase/migrations/20261216110246_dashboard_team_populate_full_name.sql', 'utf8'));
     const apply = async (revision: number, enabled: boolean, role = 'agent') =>
       (await db.query<{ result: string }>('SELECT public.apply_dashboard_team($1,$2,$3,$4,$5,$6) AS result',
         [user, company, email, revision, role, enabled])).rows[0].result;
