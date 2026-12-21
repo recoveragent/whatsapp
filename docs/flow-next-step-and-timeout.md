@@ -2,7 +2,9 @@
 
 Next step starts as soon as the source node executes. It does not wait for a
 button click or typed response (except on input and form nodes — see below). A Wait node on this path delays subsequent
-actions by its configured duration, regardless of customer replies.
+actions by its configured duration, regardless of customer replies. Messages
+received during the wait do not count toward the flow's unknown-reply fallback;
+they are passed on to automations and AI replies.
 
 For nodes that wait for replies, the engine keeps the reply path active and
 starts Next step in an independent run of the same flow. Button branches still

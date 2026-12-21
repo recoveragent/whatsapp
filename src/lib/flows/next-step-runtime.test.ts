@@ -498,6 +498,22 @@ describe('independent Next step and no-response timeout', () => {
     expect(h.sends).not.toContain('Reminder');
   });
 
+  it('does not count messages sent during a wait as wrong replies', async () => {
+    h.tables.flows = [{ ...flow, fallback_policy: { on_unknown_reply: 'reprompt', max_reprompts: 2, on_exhaust: 'handoff' } }];
+    await start();
+    // Answering the confirmation leaves only the waiting Next step run.
+    await reply({ kind: 'interactive_reply', reply_id: 'yes', reply_title: 'Yes', meta_message_id: 'confirmed' });
+    for (const id of ['chat-1', 'chat-2', 'chat-3']) {
+      const result = await reply({ kind: 'text', text: 'Change the background', meta_message_id: id });
+      expect(result.consumed).toBe(false);
+    }
+    const wait = h.tables.flow_pending_executions.find((row) => row.execution_kind === 'wait')!;
+    expect(h.tables.flow_runs.find((row) => row.id === wait.flow_run_id)).toMatchObject({ status: 'waiting', current_node_key: 'wait' });
+    due();
+    await resumeFlowPendingExecutions();
+    expect(h.sends).toContain('softcopy');
+  });
+
   it('cancels timeouts for any typed response without cancelling unconditional waits', async () => {
     await start();
     await reply({
