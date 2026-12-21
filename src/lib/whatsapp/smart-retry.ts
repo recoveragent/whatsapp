@@ -12,6 +12,10 @@ import type { MessageTemplate } from '@/types';
 import { canonicalContactPhone } from './phone-utils';
 import { ensureConversationForContact } from '@/lib/inbox/ensure-conversation';
 import { persistOutboundAfterMetaSend } from './persist-outbound-message';
+import {
+  buildTemplateMessageSnapshot,
+  templateDisplayPayload,
+} from '@/lib/inbox/template-message-display';
 
 export const RECOVERY_PREFIX = 'smart_retry:';
 export const isRecoveryPayload = (value: string | undefined): boolean =>
@@ -352,6 +356,44 @@ export async function handleRecoveryStatus(
   }
 }
 
+/** What the inbox bubble needs to draw a resend. Header values come from the
+ * payload Meta actually receives: without them the inbox falls back to the
+ * template's sample media, which is not what the customer got. */
+function resendDisplayPayload(
+  template: MessageTemplate,
+  payload: Record<string, unknown>,
+  originalContent: Record<string, unknown> | null | undefined
+): Record<string, unknown> {
+  const sent = payload.template as {
+    components?: {
+      type: string;
+      parameters?: {
+        text?: string;
+        image?: { link?: string };
+        video?: { link?: string };
+        document?: { link?: string };
+      }[];
+    }[];
+  };
+  const header = sent.components?.find((c) => c.type === 'header')
+    ?.parameters?.[0];
+  const link =
+    header?.image?.link ?? header?.video?.link ?? header?.document?.link;
+  const saved = originalContent?.template_display as
+    | Record<string, unknown>
+    | undefined;
+  if (!saved)
+    return templateDisplayPayload(
+      buildTemplateMessageSnapshot(template, {
+        headerMediaUrl: link,
+        headerText: header?.text,
+      })
+    );
+  return {
+    template_display: link ? { ...saved, header_media_url: link } : saved,
+  };
+}
+
 /** Returns true for ALL recovery tokens, including stale/forged ones: never
  * dispatch them to flows, keyword automations or the AI responder. */
 export async function acceptRecovery(
@@ -442,7 +484,7 @@ export async function acceptRecovery(
     const { data: original } = await db
       .from('messages')
       .select(
-        'conversation_id, content_text, template_name, media_url, conversations!inner(account_id, whatsapp_config_id)'
+        'conversation_id, content_text, template_name, media_url, content_payload, conversations!inner(account_id, whatsapp_config_id)'
       )
       .eq('conversations.account_id', accountId)
       .eq('conversations.whatsapp_config_id', configId)
@@ -474,7 +516,12 @@ export async function acceptRecovery(
           content_type: 'template',
           message_id: retryId,
           status: 'sent',
-          content_payload: { smart_retry_id: id },
+          content_payload: {
+            ...(isMessageTemplate(template)
+              ? resendDisplayPayload(template, payload, original?.content_payload)
+              : {}),
+            smart_retry_id: id,
+          },
         },
         { conversationId: targetConversation, lastMessageText: text }
       );
