@@ -154,6 +154,42 @@ describe('repairMissingFlowPromptForConversation', () => {
   })
 })
 
+describe('repairMissingFlowPromptForConversation with a run that sent nothing', () => {
+  it('leaves the thread empty instead of guessing from the flow nodes', async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null })
+    const tables: string[] = []
+    const db = {
+      from: (table: string) => {
+        tables.push(table)
+        const chain: Record<string, unknown> = {}
+        for (const method of ['select', 'eq', 'in', 'is', 'gte', 'order']) {
+          chain[method] = () => chain
+        }
+        const rows =
+          table === 'flow_runs'
+            ? [{ id: 'run-1', flow_id: 'flow-1', contact_id: 'contact-1', vars: {} }]
+            : []
+        chain.limit = () => chain
+        chain.maybeSingle = async () => ({ data: null })
+        chain.insert = insert
+        chain.then = (resolve: (value: unknown) => unknown) => resolve({ data: rows })
+        return chain
+      },
+    }
+
+    const result = await repairMissingFlowPromptForConversation({
+      db: db as never,
+      accountId: 'acc-1',
+      conversationId: 'conv-1',
+      contactId: 'contact-1',
+    })
+
+    expect(result).toEqual({ repaired_count: 0, message_ids: [] })
+    expect(insert).not.toHaveBeenCalled()
+    expect(tables).not.toContain('flow_nodes')
+  })
+})
+
 describe('ensureFlowOutboundPersisted', () => {
   it('no-ops when the WAMID already exists', async () => {
     const insert = vi.fn()

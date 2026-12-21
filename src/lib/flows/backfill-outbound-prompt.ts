@@ -11,7 +11,7 @@ import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard'
 import { broadcastMessageByMetaId } from '@/lib/whatsapp/repair-broadcast-messages'
 import { insertOutboundMessage, isMetaSentDbInsertFailed } from '@/lib/whatsapp/persist-outbound-message'
 import type { AutomationLogStepResult, AutomationStep } from '@/types'
-import type { FlowNodeRow, FlowRunRow } from './types'
+import type { FlowRunRow } from './types'
 
 type AdminClient = SupabaseClient
 
@@ -58,73 +58,6 @@ async function resolveRunVars(
   return merged
 }
 
-async function snapshotFromSendTemplateNode(
-  db: AdminClient,
-  accountId: string,
-  node: FlowNodeRow,
-  vars: Record<string, unknown>,
-): Promise<OutboundSnapshot | null> {
-  const cfg = node.config as {
-    template_name?: string
-    language?: string
-    variables?: Record<string, string>
-  }
-  if (!cfg.template_name) return null
-
-  const lang = cfg.language ?? 'en_US'
-  const interpolate = (raw: string) => interpolateTemplateString(raw, vars)
-  const messageParams = buildSendTimeParamsFromVariables(cfg.variables, interpolate)
-  const bodyParams = messageParams.body ?? []
-
-  const { data: templateRowRaw } = await db
-    .from('message_templates')
-    .select('*')
-    .eq('account_id', accountId)
-    .eq('name', cfg.template_name)
-    .eq('language', lang)
-    .maybeSingle()
-  const templateRow =
-    templateRowRaw && isMessageTemplate(templateRowRaw) ? templateRowRaw : null
-
-  let content_text: string | null = null
-  const body = templateRow?.body_text?.trim()
-  if (body) {
-    content_text = body.replace(/\{\{(\d+)\}\}/g, (_, raw: string) => {
-      const idx = Number(raw) - 1
-      return bodyParams[idx] ?? `{{${raw}}}`
-    })
-  }
-
-  return {
-    sender_type: 'bot',
-    content_type: 'template',
-    content_text,
-    template_name: cfg.template_name,
-    content_payload: templateRow
-      ? templateDisplayPayload(
-          buildTemplateMessageSnapshot(templateRow, {
-            headerMediaUrl: messageParams.headerMediaUrl,
-            headerText: messageParams.headerText,
-            buttonParams: messageParams.buttonParams,
-          }),
-        )
-      : null,
-  }
-}
-
-function snapshotFromSendButtonsNode(
-  node: FlowNodeRow,
-  vars: Record<string, unknown>,
-): OutboundSnapshot | null {
-  const cfg = node.config as { text?: string }
-  if (!cfg.text?.trim()) return null
-  return {
-    sender_type: 'bot',
-    content_type: 'interactive',
-    content_text: interpolateTemplateString(cfg.text, vars),
-  }
-}
-
 function snapshotFromEventPayload(
   payload: Record<string, unknown>,
 ): OutboundSnapshot | null {
@@ -166,9 +99,13 @@ function snapshotFromEventPayload(
   return null
 }
 
+/**
+ * Rebuild a bubble only from a `message_sent` event the run recorded.
+ * A flow's nodes say what it *could* send, not what it did: a run that
+ * branched straight to `end` must leave the thread empty.
+ */
 async function snapshotFromFlowRun(
   db: AdminClient,
-  accountId: string,
   run: FlowRunRow,
   metaMessageId: string,
 ): Promise<OutboundSnapshot | null> {
@@ -186,28 +123,6 @@ async function snapshotFromFlowRun(
     }
     const fromEvent = snapshotFromEventPayload(payload)
     if (fromEvent) return fromEvent
-  }
-
-  // A real Meta id that this run never sent belongs to something else
-  // (a broadcast, an automation, a manual send). Guessing a flow node
-  // here would put words in the thread the customer never received.
-  if (metaMessageId !== '__repair__') return null
-
-  const { data: nodes } = await db
-    .from('flow_nodes')
-    .select('*')
-    .eq('flow_id', run.flow_id)
-
-  const vars = await resolveRunVars(db, run)
-  for (const node of (nodes as FlowNodeRow[] | null) ?? []) {
-    if (node.node_type === 'send_template') {
-      const snap = await snapshotFromSendTemplateNode(db, accountId, node, vars)
-      if (snap) return snap
-    }
-    if (node.node_type === 'send_buttons' || node.node_type === 'send_list') {
-      const snap = snapshotFromSendButtonsNode(node, vars)
-      if (snap) return snap
-    }
   }
 
   return null
@@ -294,7 +209,6 @@ export async function backfillMissingOutboundPrompt(args: {
   for (const run of (runs as FlowRunRow[] | null) ?? []) {
     snapshot = await snapshotFromFlowRun(
       args.db,
-      args.accountId,
       run,
       args.metaMessageId,
     )
@@ -550,6 +464,7 @@ async function snapshotFromAutomationStep(
       .eq('account_id', accountId)
       .eq('name', cfg.template_name)
       .eq('language', lang)
+      .eq('status', 'APPROVED')
       .maybeSingle()
     const templateRow =
       templateRowRaw && isMessageTemplate(templateRowRaw) ? templateRowRaw : null
@@ -803,7 +718,6 @@ export async function repairMissingFlowPromptForConversation(args: {
     if (!existingBot?.id && !sawWamidEvent) {
       const snapshot = await snapshotFromFlowRun(
         args.db,
-        args.accountId,
         run,
         '__repair__',
       )
