@@ -252,6 +252,31 @@ describe('131049 smart retry', () => {
     expect(fixture.tables.smart_retry_messages![0]!.status).toBe('resent');
   });
 
+  it('shows the header image actually resent, not the template sample', async () => {
+    fixture.tables.message_templates![1] = {
+      ...original,
+      header_type: 'image',
+      header_media_url: 'https://example.com/sample.jpg',
+    };
+    await failed();
+    await acceptRecovery(
+      fixture.db,
+      'account',
+      'config',
+      payload.to,
+      RECOVERY_PREFIX + id,
+      'send-1',
+      'conversation'
+    );
+    expect(fixture.tables.messages![0]!.content_payload).toMatchObject({
+      smart_retry_id: id,
+      template_display: {
+        header_type: 'image',
+        header_media_url: 'https://example.com/image.jpg',
+      },
+    });
+  });
+
   it('rejects tokens from another account, number, recipient or prompt', async () => {
     await failed();
     await accept('other');
