@@ -1848,6 +1848,13 @@ async function handleReplyForActiveRun(
     return { consumed: false, flow_run_id: run.id, outcome: "no_match" };
   }
 
+  // A wait step asks nothing, so messages sent meanwhile aren't wrong
+  // replies. Exhausting the fallback policy here would cancel whatever is
+  // scheduled after the wait.
+  if (currentNode.node_type === "wait") {
+    return { consumed: false, flow_run_id: run.id, outcome: "no_match" };
+  }
+
   // Ways a reply can advance:
   //   1. Interactive button/list tap on send_buttons/send_list/send_template.
   //   2. Text that matches a send_template quick-reply label (typed or quoted).
