@@ -17,7 +17,6 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { DirectSendSettings } from './direct-send-settings';
 import { WhatsAppConfig } from './whatsapp-config';
 import { WhatsAppEmbeddedSignupPanel } from './whatsapp-embedded-signup-panel';
-import { WhatsAppWebhookSetupCard } from './whatsapp-webhook-setup-card';
 
 interface AccountContextPayload {
   linked?: boolean;
@@ -239,7 +238,6 @@ export function WhatsAppBrandConnection() {
             </AlertDescription>
           </Alert>
           {configured && <DirectSendSettings canEdit={Boolean(accountCtx?.canEditSettings)} />}
-          {configured && connected && <WhatsAppWebhookSetupCard />}
         </div>
       </section>
     );
@@ -325,10 +323,7 @@ export function WhatsAppBrandConnection() {
                 {loadError ? (
                   loadError
                 ) : configured && connected ? (
-                  <>
-                    Credentials are valid with Meta. Complete webhook setup below so
-                    incoming messages appear in Inbox.
-                  </>
+                  'Credentials are valid with Meta.'
                 ) : configured && needsReconnect ? (
                   <span className="block space-y-2">
                     <span className="block">
@@ -375,7 +370,6 @@ export function WhatsAppBrandConnection() {
         </Alert>
 
         {configured && <DirectSendSettings canEdit={canEditSettings} />}
-        {configured && connected && canEditSettings && <WhatsAppWebhookSetupCard />}
 
         {configured && (
           <Card>
