@@ -18,6 +18,10 @@ import {
 import { handoffReplyText } from './defaults';
 import { buildHandoffSummary } from './handoff';
 import { logAiUsage } from './usage';
+import {
+  aiBillingGate,
+  notifyAiCreditsExhausted,
+} from '@/lib/billing/ai-wallet';
 import { latestUserMessage } from './query';
 import {
   appendRecommendationText,
@@ -113,6 +117,14 @@ export async function dispatchInboundToAiReply(
       return;
     }
 
+    // No credits for a new conversation: stay quiet and leave the thread
+    // unpaused for the team, so the agent resumes after a recharge.
+    const billing = await aiBillingGate(db, accountId, contactId);
+    if (!billing.allowed) {
+      await notifyAiCreditsExhausted(db, accountId, conversationId, contactId);
+      return;
+    }
+
     const outcome = await generateAgentReply({
       db,
       accountId,
@@ -172,7 +184,7 @@ export async function dispatchInboundToAiReply(
     });
 
     if (handoff || !text) {
-      await handOffToHuman({
+      const sent = await handOffToHuman({
         db,
         accountId,
         conversationId,
@@ -183,6 +195,8 @@ export async function dispatchInboundToAiReply(
         messages,
         agentText: text,
       });
+      // A bare "a person is coming" is not an AI conversation.
+      if (sent && text) await billing.charge();
       return;
     }
 
@@ -224,6 +238,7 @@ export async function dispatchInboundToAiReply(
           skipAssigneeCheck: true,
           aiGenerated: true,
         });
+        await billing.charge();
         return;
       } catch (carouselErr) {
         if (carouselErr instanceof ProductCarouselAlreadySentError) {
@@ -231,6 +246,7 @@ export async function dispatchInboundToAiReply(
             '[ai auto-reply] carousel accepted by Meta but not persisted:',
             carouselErr
           );
+          await billing.charge();
           return;
         }
         if (carouselErr instanceof ProductCarouselDeliveryUncertainError) {
@@ -265,9 +281,11 @@ export async function dispatchInboundToAiReply(
           // A failed request may already have reached Meta. Do not retry or
           // send text links, which could duplicate the customer's message.
           console.error('[ai auto-reply] product card delivery failed:', error);
+          if (index > 0) await billing.charge();
           return;
         }
       }
+      await billing.charge();
       return;
     }
 
@@ -293,6 +311,7 @@ export async function dispatchInboundToAiReply(
         })),
         aiGenerated: true,
       });
+      await billing.charge();
       return;
     }
 
@@ -304,6 +323,7 @@ export async function dispatchInboundToAiReply(
       text: replyText,
       aiGenerated: true,
     });
+    await billing.charge();
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed:', err);
   }
@@ -423,7 +443,7 @@ async function handOffToHuman(args: {
   failureReason?: string;
   /** The agent's own reply written alongside the handoff, sent first. */
   agentText?: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const { db, conversationId, config, conv } = args;
   const update: Record<string, unknown> = {
     ai_autoreply_disabled: true,
@@ -445,7 +465,7 @@ async function handOffToHuman(args: {
     // Without the pause flag the next inbound would hand off (and message
     // the customer) again, so don't send.
     console.error('[ai auto-reply] handoff update failed:', error);
-    return;
+    return false;
   }
 
   try {
@@ -457,8 +477,10 @@ async function handOffToHuman(args: {
       text: handoffReplyText(args.agentText ?? '', config.handoffMessage),
       aiGenerated: true,
     });
+    return true;
   } catch (sendErr) {
     console.error('[ai auto-reply] handoff message failed to send:', sendErr);
+    return false;
   }
 }
 
