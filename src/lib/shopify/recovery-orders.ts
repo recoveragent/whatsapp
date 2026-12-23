@@ -8,11 +8,13 @@ import { fetchOrderPaymentState, markOrderAsPaid } from './admin-api';
 import { normalizeShopDomain } from './normalize-shop';
 import {
   draftInputFor,
+  missingPlacePin,
   quotePaise,
   recoveryCheckoutInput,
   shopifyPhone,
   type RecoveryPaymentMethod,
 } from './recovery-checkout-input';
+import { lookupPinPlace } from './pincode';
 
 export interface RecoveryOrder {
   id: string;
@@ -67,6 +69,10 @@ export const RECOVERY_DRAFT_CREATE = `mutation RecoveryDraft($input: DraftOrderI
 export const RECOVERY_DRAFT_GET = `query RecoveryDraftLookup($id: ID!) { draftOrder(id: $id) { ${RECOVERY_DRAFT_FIELDS} } }`;
 export const RECOVERY_DRAFT_COMPLETE = `mutation CompleteRecoveryDraft($id: ID!) {
   draftOrderComplete(id: $id) { draftOrder { ${RECOVERY_DRAFT_FIELDS} } userErrors { message } }
+}`;
+/** What an update would overwrite on a draft somebody else created. */
+export const RECOVERY_DRAFT_SOURCE = `query RecoveryDraftSource($id: ID!) {
+  draftOrder(id: $id) { status phone tags customAttributes { key value } customer { id } order { id } shippingAddress { phone } }
 }`;
 /** Separate from the draft fields: reading terms needs read_payment_terms (COD only). */
 export const RECOVERY_DRAFT_TERMS = `query RecoveryDraftTerms($id: ID!) { draftOrder(id: $id) { paymentTerms { id } } }`;
@@ -194,7 +200,12 @@ async function load(
   return data as RecoveryOrder | null;
 }
 
-async function checkout(db: SupabaseClient, run: FlowRunRow) {
+async function checkout(
+  db: SupabaseClient,
+  run: FlowRunRow,
+  /** City and state already on the draft, to avoid a second PIN lookup. */
+  knownPlace?: { city?: string | null; province?: string | null } | null
+) {
   const { data: queued, error } = await db
     .from('shopify_pending_checkouts')
     .select('payload,created_at,contact_id,status')
@@ -205,7 +216,11 @@ async function checkout(db: SupabaseClient, run: FlowRunRow) {
     throw new Error('An active saved checkout is required.');
   if (queued.contact_id && queued.contact_id !== run.contact_id)
     throw new Error('Checkout customer does not match.');
-  const input = recoveryCheckoutInput(queued.payload);
+  const pin = knownPlace ? null : missingPlacePin(queued.payload);
+  const input = recoveryCheckoutInput(
+    queued.payload,
+    knownPlace ?? (pin ? await lookupPinPlace(pin) : null)
+  );
   const { data: contact, error: contactError } = await db
     .from('contacts')
     .select('phone')
@@ -460,6 +475,79 @@ async function customerAndTerms(
   return { purchasingEntity, ...(await codPaymentTerms(c)) };
 }
 
+interface SourceDraft {
+  status: string;
+  phone: string | null;
+  tags: string[];
+  customAttributes: Array<{ key: string; value: string | null }>;
+  customer: { id: string } | null;
+  order: { id: string } | null;
+  shippingAddress: { phone: string | null } | null;
+}
+
+async function sourceDraft(c: ShopifyConnection, id: string) {
+  const result = await gql<{ draftOrder: SourceDraft | null }>(
+    c,
+    RECOVERY_DRAFT_SOURCE,
+    { id }
+  );
+  if (!result.draftOrder) throw new Error('The Shopify draft is unavailable.');
+  return result.draftOrder;
+}
+
+/** Shopify limits order tags to 40 characters. */
+const recoveryTag = (id: string) => `wa-rec-${id.replaceAll('-', '')}`;
+
+/** Updating tags overwrites them, so keep what the draft already has. */
+const recoveryTags = (current: string[], id: string, ...more: string[]) => [
+  ...new Set([...current, 'whatsapp-recovery', recoveryTag(id), ...more]),
+];
+
+/**
+ * Re-prices the abandoned draft itself. Its items, personalization, notes and
+ * tags stay, and no duplicate draft is left open. Safe to repeat.
+ */
+async function adoptDraft(
+  c: ShopifyConnection,
+  input: ReturnType<typeof recoveryCheckoutInput>,
+  method: RecoveryPaymentMethod,
+  claimId: string,
+  reserveInventoryUntil: string
+): Promise<Draft> {
+  const id = input.sourceDraftId!;
+  const source = await sourceDraft(c, id);
+  if (source.order || source.status === 'COMPLETED')
+    throw new Error('This checkout has already been completed.');
+  if (
+    ![source.phone, source.shippingAddress?.phone].some(
+      (p) => p && phonesMatch(p, input.phone)
+    )
+  )
+    throw new Error('Checkout customer phone does not match.');
+  const draftInput = draftInputFor(input, method);
+  const result = await gql<{
+    draftOrderUpdate: {
+      draftOrder: Draft | null;
+      userErrors: Array<{ message: string }>;
+    };
+  }>(c, RECOVERY_RESERVE, {
+    id,
+    input: {
+      shippingAddress: draftInput.shippingAddress,
+      billingAddress: draftInput.shippingAddress,
+      shippingLine: draftInput.shippingLine,
+      ...(source.customer
+        ? method === 'cod'
+          ? await codPaymentTerms(c)
+          : {}
+        : await customerAndTerms(c, input, method)),
+      reserveInventoryUntil,
+      tags: recoveryTags(source.tags, claimId),
+    },
+  });
+  return draftFromResult(result.draftOrderUpdate);
+}
+
 export async function prepareRecoveryOrder(
   db: SupabaseClient,
   run: FlowRunRow,
@@ -511,7 +599,10 @@ export async function prepareRecoveryOrder(
       }>(c, RECOVERY_RESERVE, {
         id: existing.draft_order_id,
         input: {
-          lineItems: draftInput.lineItems,
+          // Resending items would drop what the abandoned draft holds on them.
+          ...(existing.draft_order_id === input.sourceDraftId
+            ? {}
+            : { lineItems: draftInput.lineItems }),
           shippingLine: draftInput.shippingLine,
           reserveInventoryUntil,
           // A draft first quoted for UPI has no terms; COD needs them.
@@ -579,32 +670,50 @@ export async function prepareRecoveryOrder(
     .single();
   if (claimError)
     throw new Error('Another recovery is already preparing this checkout.');
-  let paymentTerms: Awaited<ReturnType<typeof customerAndTerms>>;
-  try {
-    paymentTerms = await customerAndTerms(c, input, method);
-  } catch (error) {
-    await releaseClaim(db, claimed.id);
-    throw error;
+  let draft: Draft;
+  if (input.sourceDraftId) {
+    try {
+      draft = await adoptDraft(
+        c,
+        input,
+        method,
+        claimed.id,
+        reserveInventoryUntil
+      );
+      checkTotal(draft, expectedPaise);
+    } catch (error) {
+      // No new draft was created, so the checkout can simply be retried.
+      await releaseClaim(db, claimed.id);
+      throw error;
+    }
+  } else {
+    let paymentTerms: Awaited<ReturnType<typeof customerAndTerms>>;
+    try {
+      paymentTerms = await customerAndTerms(c, input, method);
+    } catch (error) {
+      await releaseClaim(db, claimed.id);
+      throw error;
+    }
+    // Never repeat an ambiguous create: the unique row remains as a reconciliation marker.
+    const created = await gql<{
+      draftOrderCreate: {
+        draftOrder: Draft | null;
+        userErrors: Array<{ message: string }>;
+      };
+    }>(c, RECOVERY_DRAFT_CREATE, {
+      input: {
+        ...draftInput,
+        ...paymentTerms,
+        reserveInventoryUntil,
+        tags: recoveryTags([], claimed.id),
+        note: `WhatsApp recovery reference: ${claimed.id}`,
+      },
+    });
+    // Shopify validation errors mean no draft exists, so the checkout can be retried.
+    if (created.draftOrderCreate?.userErrors.length)
+      await releaseClaim(db, claimed.id);
+    draft = draftFromResult(created.draftOrderCreate);
   }
-  // Never repeat an ambiguous create: the unique row remains as a reconciliation marker.
-  const created = await gql<{
-    draftOrderCreate: {
-      draftOrder: Draft | null;
-      userErrors: Array<{ message: string }>;
-    };
-  }>(c, RECOVERY_DRAFT_CREATE, {
-    input: {
-      ...draftInput,
-      ...paymentTerms,
-      reserveInventoryUntil,
-      tags: ['whatsapp-recovery', `wa-recovery-${claimed.id}`],
-      note: `WhatsApp recovery reference: ${claimed.id}`,
-    },
-  });
-  // Shopify validation errors mean no draft exists, so the checkout can be retried.
-  if (created.draftOrderCreate?.userErrors.length)
-    await releaseClaim(db, claimed.id);
-  const draft = draftFromResult(created.draftOrderCreate);
   const { error: saved } = await db
     .from('shopify_checkout_recoveries')
     .update({ draft_order_id: draft.id })
@@ -736,7 +845,10 @@ export async function completeRecoveryOrder(
       String(currentRun.vars.checkout_id) !== recovery.checkout_id
     )
       throw new Error('Checkout order ownership could not be verified.');
-    const fresh = await checkout(db, currentRun);
+    const fresh = await checkout(db, currentRun, {
+      city: live.draftOrder.shippingAddress?.city,
+      province: live.draftOrder.shippingAddress?.province,
+    });
     if (
       quotePaise(fresh.input, prepaid ? 'prepaid' : 'cod') !==
       Number(recovery.amount_paise)
@@ -756,6 +868,19 @@ export async function completeRecoveryOrder(
     )
       throw new Error('The COD quote expired. Continue on checkout.');
     const method = prepaid ? 'Prepaid' : 'Cash on Delivery';
+    const current = await sourceDraft(c, recovery.draft_order_id);
+    const ours = [
+      { key: 'WhatsApp payment method', value: method },
+      { key: 'WhatsApp recovery reference', value: recovery.id },
+      ...(prepaid
+        ? [
+            {
+              key: 'WhatsApp payment reference',
+              value: args.paymentRequestId!,
+            },
+          ]
+        : []),
+    ];
     const labelled = await gql<{
       draftOrderUpdate: {
         draftOrder: Draft | null;
@@ -764,22 +889,17 @@ export async function completeRecoveryOrder(
     }>(c, RECOVERY_RESERVE, {
       id: recovery.draft_order_id,
       input: {
-        tags: [
-          'whatsapp-recovery',
-          `wa-recovery-${recovery.id}`,
-          prepaid ? 'whatsapp-prepaid' : 'whatsapp-cod',
-        ],
+        tags: recoveryTags(
+          current.tags,
+          recovery.id,
+          prepaid ? 'whatsapp-prepaid' : 'whatsapp-cod'
+        ),
+        // Personalization typed into a COD form lives here; keep it.
         customAttributes: [
-          { key: 'WhatsApp payment method', value: method },
-          { key: 'WhatsApp recovery reference', value: recovery.id },
-          ...(prepaid
-            ? [
-                {
-                  key: 'WhatsApp payment reference',
-                  value: args.paymentRequestId,
-                },
-              ]
-            : []),
+          ...current.customAttributes
+            .filter((a) => !ours.some((o) => o.key === a.key))
+            .map((a) => ({ key: a.key, value: a.value ?? '' })),
+          ...ours,
         ],
       },
     });

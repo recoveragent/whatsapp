@@ -3,6 +3,26 @@ type Row = Record<string, unknown>;
 const row = (v: unknown): Row =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {};
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+/** COD forms write "-" for address parts the customer never filled in. */
+const part = (v: unknown) => (text(v) === '-' ? '' : text(v));
+
+function checkoutParts(payload: unknown) {
+  const envelope = row(payload);
+  const mirror = envelope._wa_recover_agent_mirror === true;
+  const event = mirror ? row(envelope.event) : envelope;
+  const raw = mirror ? row(event.raw) : event;
+  const address = row(raw.shipping_address ?? raw.address);
+  return { mirror, event, raw, address };
+}
+
+/** The PIN to look up when the address is missing its city or state. */
+export function missingPlacePin(payload: unknown): string | null {
+  const { address } = checkoutParts(payload);
+  if (part(address.city) && part(address.province ?? address.state))
+    return null;
+  const zip = part(address.zip ?? address.pincode);
+  return /^\d{6}$/.test(zip) ? zip : null;
+}
 
 /**
  * Personalization as Shopify line item attributes. Fastrr sends an object of
@@ -65,6 +85,8 @@ export interface RecoveryCheckoutInput {
   checkoutToken: string;
   /** Prepaid draft input; use draftInputFor for a payment method. */
   draftInput: Record<string, unknown>;
+  /** The abandoned draft order to complete, instead of creating a second one. */
+  sourceDraftId: string | null;
 }
 
 export function quotePaise(
@@ -95,11 +117,18 @@ export function draftInputFor(
   };
 }
 
-export function recoveryCheckoutInput(payload: unknown): RecoveryCheckoutInput {
-  const envelope = row(payload);
-  const mirror = envelope._wa_recover_agent_mirror === true;
-  const event = mirror ? row(envelope.event) : envelope;
-  const raw = mirror ? row(event.raw) : event;
+export function recoveryCheckoutInput(
+  payload: unknown,
+  /** Fills a missing city or state, e.g. from the PIN code. */
+  place?: { city?: string | null; province?: string | null } | null
+): RecoveryCheckoutInput {
+  const { mirror, event, raw, address } = checkoutParts(payload);
+  const isDraft = raw.__source === 'shopify_draft_order';
+  const draftNumber = String(raw.admin_graphql_api_id ?? '').match(
+    /^gid:\/\/shopify\/DraftOrder\/(\d+)$/
+  )?.[1];
+  if (isDraft && !draftNumber)
+    throw new Error('The abandoned draft order cannot be identified.');
   if (raw.completed_at || raw.order_id || raw.is_abandoned === false)
     throw new Error('This checkout has already been completed.');
   const currency = text(raw.currency).toUpperCase();
@@ -150,20 +179,20 @@ export function recoveryCheckoutInput(payload: unknown): RecoveryCheckoutInput {
       ...(customAttributes.length ? { customAttributes } : {}),
     };
   });
-  const address = row(raw.shipping_address ?? raw.address);
   const country = text(address.country_code ?? address.country).toUpperCase();
   if (!['IN', 'INDIA'].includes(country))
     throw new Error(
       'Automatic recovery currently requires an Indian shipping address.'
     );
   const shippingAddress = {
-    firstName: text(address.first_name ?? address.firstname),
-    lastName: text(address.last_name ?? address.lastname),
-    address1: text(address.address1 ?? address.address),
-    address2: text(address.address2 ?? address.additional),
-    city: text(address.city),
-    province: text(address.province ?? address.state),
-    zip: text(address.zip ?? address.pincode),
+    firstName: part(address.first_name ?? address.firstname),
+    lastName: part(address.last_name ?? address.lastname),
+    address1: part(address.address1 ?? address.address),
+    address2: part(address.address2 ?? address.additional),
+    city: part(address.city) || text(place?.city),
+    province:
+      part(address.province ?? address.state) || text(place?.province),
+    zip: part(address.zip ?? address.pincode),
     countryCode: 'IN',
   };
   const addressPhone = shopifyPhone(address.phone ?? event.phone);
@@ -178,11 +207,16 @@ export function recoveryCheckoutInput(payload: unknown): RecoveryCheckoutInput {
   if (addressPhone) Object.assign(shippingAddress, { phone: addressPhone });
   const shipping = Array.isArray(raw.shipping_lines)
     ? row(raw.shipping_lines[0])
-    : row(raw.shipping);
-  // Fastrr has no shipping line, only a top-level shipping_price.
+    : row(raw.shipping ?? raw.shipping_line);
+  // Fastrr has no shipping line, only a top-level shipping_price. A draft
+  // order without a shipping line ships free.
   const shippingPrice = money(
     shipping.price ??
-      (Array.isArray(raw.shipping_lines) ? undefined : raw.shipping_price)
+      (Array.isArray(raw.shipping_lines)
+        ? undefined
+        : isDraft && raw.shipping_line === null
+          ? 0
+          : raw.shipping_price)
   );
   if (!Number.isFinite(shippingPrice) || shippingPrice < 0)
     throw new Error('The selected shipping rate is missing.');
@@ -212,6 +246,9 @@ export function recoveryCheckoutInput(payload: unknown): RecoveryCheckoutInput {
     codChargePaise,
     phone: phone || rawPhone,
     checkoutToken: text(raw.token ?? event.token),
+    sourceDraftId: isDraft
+      ? `gid://shopify/DraftOrder/${draftNumber}`
+      : null,
     draftInput: {
       lineItems,
       shippingAddress,
