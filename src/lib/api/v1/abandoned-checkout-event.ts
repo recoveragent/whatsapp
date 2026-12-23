@@ -287,7 +287,11 @@ export async function processRecoverAgentAbandonedCheckout(args: {
 
   const flowOutcome = await runFlowsForTrigger({
     accountId: args.accountId,
-    triggerType: 'shopify_checkout_app_abandoned',
+    // Recover Agent's draft order flow has its own trigger; every other source shares one.
+    triggerType:
+      event.metadata?.workflow_slug === 'shopify_draft_abc_ingest'
+        ? 'shopify_draft_order_abandoned'
+        : 'shopify_checkout_app_abandoned',
     contactId: contact.id,
     conversationId: conversation.id,
     context: { vars },
