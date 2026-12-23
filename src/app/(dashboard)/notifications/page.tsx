@@ -17,6 +17,7 @@ const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   conversation_assigned: UserPlus,
   message_failed: TriangleAlert,
   whatsapp_disconnected: Unplug,
+  ai_credits_exhausted: TriangleAlert,
 };
 
 // `useSearchParams` (the `?code=` deep link from the delivery alerts menu)

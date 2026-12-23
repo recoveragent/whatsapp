@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { resolveFallbackPolicy } from '@/lib/flows/fallback'
 import { resumeFlowPendingExecutions } from '@/lib/flows/engine'
 import { runTimeBasedFlowTriggers } from '@/lib/flows/dispatch-external'
+import { retryPendingAiCharges } from '@/lib/billing/ai-wallet'
 
 /**
  * Sweep abandoned active flow runs.
@@ -48,6 +49,11 @@ export async function GET(request: Request) {
 
   const admin = supabaseAdmin()
   const now = new Date()
+
+  // Piggybacks on this schedule: AI debits the dashboard didn't answer.
+  await retryPendingAiCharges(admin).catch((error) =>
+    console.error('[flows cron] AI charge retry failed:', error),
+  )
 
   // Pull all currently-active runs along with their parent flow's
   // fallback_policy. Joined in one query — the small set of active
@@ -129,6 +135,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  await retryPendingAiCharges(supabaseAdmin()).catch((error) =>
+    console.error('[flows cron] AI charge retry failed:', error),
+  )
   const payments = await processPaymentCollections(supabaseAdmin())
   const resumed = await resumeFlowPendingExecutions()
   const scheduled = await runTimeBasedFlowTriggers()

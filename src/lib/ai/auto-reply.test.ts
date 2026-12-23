@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   generateReply: vi.fn(),
   engineSendText: vi.fn(),
   engineSendInteractiveButtons: vi.fn(),
+  billing: { allowed: true, charge: vi.fn() },
+  notifyNoCredits: vi.fn(),
   state: {
     conv: null as Record<string, unknown> | null,
     autoResponders: [] as { id: string }[],
@@ -33,6 +35,10 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }));
+vi.mock('@/lib/billing/ai-wallet', () => ({
+  aiBillingGate: async () => h.billing,
+  notifyAiCreditsExhausted: h.notifyNoCredits,
+}));
 vi.mock('@/lib/auth/brand-accounts', () => ({
   fetchAccountWithCategory: vi
     .fn()
@@ -645,5 +651,34 @@ describe('dispatchInboundToAiReply — handoff', () => {
     expect(h.generateReply.mock.calls[0][0].systemPrompt).toContain(
       'Recover the checkout'
     );
+  });
+});
+
+describe('dispatchInboundToAiReply — wallet billing', () => {
+  beforeEach(() => {
+    h.billing.allowed = true;
+    h.billing.charge.mockClear();
+    h.engineSendText.mockClear();
+    h.generateReply.mockClear();
+  });
+
+  it('charges once a reply is sent', async () => {
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.billing.charge).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not charge when the send fails', async () => {
+    h.engineSendText.mockRejectedValueOnce(new Error('meta down'));
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.billing.charge).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet and unpaused without credits', async () => {
+    h.billing.allowed = false;
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.generateReply).not.toHaveBeenCalled();
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.state.updatePayload).toBeNull();
+    expect(h.notifyNoCredits).toHaveBeenCalled();
   });
 });

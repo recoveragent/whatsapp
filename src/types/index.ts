@@ -308,7 +308,7 @@ export interface Conversation {
 // Notifications (migration 027)
 // ============================================================
 
-export type NotificationType = 'conversation_assigned' | 'message_failed' | 'whatsapp_disconnected';
+export type NotificationType = 'conversation_assigned' | 'message_failed' | 'whatsapp_disconnected' | 'ai_credits_exhausted';
 
 export interface Notification {
   id: string;
