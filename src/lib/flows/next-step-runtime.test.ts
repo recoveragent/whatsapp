@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/shopify/recovery-orders', () => ({
   confirmRecoveryCod: h.confirmRecoveryCod,
+  refreshStaleCodQuote: vi.fn(async () => false),
   completeRecoveryOrder: h.completeRecoveryOrder,
   prepareRecoveryOrder: vi.fn(),
   assertNoOrderSinceRecoveryStarted: h.assertNoOrder,

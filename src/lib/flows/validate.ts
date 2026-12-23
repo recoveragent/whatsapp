@@ -851,6 +851,7 @@ function validateNode(
           node_key: node.node_key,
         });
       for (const b of CHECKOUT_RECOVERY_BRANCHES) {
+        if (b.id === 'address' && !node.config[b.field]) continue;
         if (
           typeof node.config[b.field] !== 'string' ||
           !knownKeys.has(node.config[b.field] as string)
