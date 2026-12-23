@@ -164,6 +164,16 @@ function fixture() {
   let afterCreate: Row[] | null = null;
   let identifierCustomer: Row | null = null;
   let draftResult: 'ok' | 'rejected' | 'lost' = 'ok';
+  /** The abandoned draft another app created, as Shopify holds it now. */
+  const source: Row = {
+    status: 'OPEN',
+    phone: null,
+    tags: ['abandoned_checkout_releasit_cod_form'],
+    customAttributes: [{ key: 'Name on wallet', value: 'Asha' }],
+    customer: { id: 'gid://shopify/Customer/5' },
+    order: null,
+    shippingAddress: { phone: '+919876543210' },
+  };
   const draft = () => ({
     id: 'gid://shopify/DraftOrder/1',
     // Items cost 200; Shopify adds the draft's shipping line.
@@ -192,14 +202,23 @@ function fixture() {
     },
   });
   const fetch = vi.fn(async (_url: string, options: RequestInit) => {
-    const { query, variables } = JSON.parse(String(options.body));
+    const { query, variables } = JSON.parse(String(options.body ?? '{"query":""}'));
     const input = variables?.input ?? {};
     if (input.shippingLine)
       shipping = Number(input.shippingLine.priceWithCurrency.amount);
     if (input.lineItems) lines = input.lineItems;
     if (input.paymentTerms) draftTerms = true;
     let data: Row;
-    if (query.includes('RecoveryJourneyOrders'))
+    if (String(_url).startsWith('https://api.postalpincode.in/'))
+      return new Response(
+        JSON.stringify([
+          { PostOffice: [{ District: 'Bengaluru', State: 'Karnataka' }] },
+        ]),
+        { status: 200 }
+      );
+    if (query.includes('RecoveryDraftSource'))
+      data = { draftOrder: source };
+    else if (query.includes('RecoveryJourneyOrders'))
       data = { orders: { nodes: recentOrders, pageInfo: { hasNextPage: false } } };
     else if (query.includes('RecoveryRecentOrders'))
       data = {
@@ -255,6 +274,7 @@ function fixture() {
     tables,
     run,
     fetch,
+    source,
     setTotal: (v: string) => {
       total = v;
     },
@@ -305,7 +325,37 @@ function mirror(f: ReturnType<typeof fixture>, flat: Row) {
 }
 
 const bodies = (f: ReturnType<typeof fixture>) =>
-  f.fetch.mock.calls.map(([, o]) => JSON.parse(String(o.body)));
+  f.fetch.mock.calls
+    .filter(([, o]) => o.body)
+    .map(([, o]) => JSON.parse(String(o.body)));
+
+/** Turns the saved checkout into a Releasit draft order, as Recover Agent sends it. */
+function draftOrder(f: ReturnType<typeof fixture>) {
+  f.tables.shopify_pending_checkouts[0].payload = {
+    _wa_recover_agent_mirror: true,
+    event: {
+      amount: 250,
+      phone: '919876543210',
+      raw: {
+        __source: 'shopify_draft_order',
+        admin_graphql_api_id: 'gid://shopify/DraftOrder/1',
+        currency: 'INR',
+        line_items: [{ variant_id: 1234, quantity: 2, properties: [] }],
+        shipping_line: { title: 'Standard', price: '50.00' },
+        shipping_address: {
+          first_name: 'Test',
+          last_name: '-',
+          address1: '12 Test Road',
+          city: '-',
+          province: null,
+          zip: '560001',
+          country_code: 'IN',
+          phone: '+919876543210',
+        },
+      },
+    },
+  };
+}
 
 describe('Shopify recovery order lifecycle', () => {
   it('blocks a matching non-cancelled order placed after this journey started', async () => {
@@ -725,5 +775,87 @@ describe('Shopify recovery order lifecycle', () => {
     await expect(
       completeRecoveryOrder(f.db, r.id, 'brand-1', { run: f.run })
     ).rejects.toThrow('quote expired');
+  });
+});
+
+describe('Abandoned draft order recovery', () => {
+  const updates = (f: ReturnType<typeof fixture>) =>
+    bodies(f).filter((b) => b.query.includes('ReserveRecoveryDraft'));
+
+  it('re-prices the existing draft, filling city and state from the PIN', async () => {
+    const f = fixture();
+    draftOrder(f);
+    await prepareRecoveryOrder(f.db, f.run, 'cod');
+    expect(f.tables.shopify_checkout_recoveries[0]).toMatchObject({
+      status: 'quoted',
+      draft_order_id: 'gid://shopify/DraftOrder/1',
+    });
+    expect(bodies(f).some((b) => b.query.includes('mutation RecoveryDraft('))).toBe(false);
+    const { id, input } = updates(f)[0].variables;
+    expect(id).toBe('gid://shopify/DraftOrder/1');
+    expect(input.shippingAddress).toMatchObject({
+      city: 'Bengaluru',
+      province: 'Karnataka',
+      lastName: '',
+    });
+    expect(input.shippingLine.title).toBe('Standard (COD)');
+    expect(input.paymentTerms).toBeDefined();
+    expect(input).not.toHaveProperty('lineItems');
+    expect(input).not.toHaveProperty('customAttributes');
+    expect(input).not.toHaveProperty('purchasingEntity');
+    expect(input.tags).toContain('abandoned_checkout_releasit_cod_form');
+    expect(input.tags.every((t: string) => t.length <= 40)).toBe(true);
+  });
+
+  it('keeps the form personalization and tags when completing the order', async () => {
+    const f = fixture();
+    draftOrder(f);
+    const r = await prepareRecoveryOrder(f.db, f.run, 'cod');
+    f.run.vars = {
+      ...f.run.vars,
+      checkout_recovery_id: r.id,
+      checkout_order_summary: r.summary,
+    };
+    await confirmRecoveryCod(f.db, f.run);
+    await completeRecoveryOrder(f.db, r.id, 'brand-1', { run: f.run });
+    const labelled = updates(f).find((b) => b.variables.input.customAttributes)!;
+    expect(labelled.variables.input.customAttributes).toContainEqual({
+      key: 'Name on wallet',
+      value: 'Asha',
+    });
+    expect(labelled.variables.input.tags).toEqual(
+      expect.arrayContaining(['abandoned_checkout_releasit_cod_form', 'whatsapp-cod'])
+    );
+  });
+
+  it('refuses a draft that was completed or belongs to another phone', async () => {
+    const f = fixture();
+    draftOrder(f);
+    f.source.shippingAddress = { phone: '+919111111111' };
+    await expect(prepareRecoveryOrder(f.db, f.run, 'cod')).rejects.toThrow('phone');
+    f.source.status = 'COMPLETED';
+    await expect(prepareRecoveryOrder(f.db, f.run, 'cod')).rejects.toThrow('completed');
+    expect(updates(f)).toHaveLength(0);
+    expect(f.tables.shopify_checkout_recoveries).toHaveLength(0);
+  });
+
+  it('frees the checkout when the draft cannot be matched to the total', async () => {
+    const f = fixture();
+    draftOrder(f);
+    f.setTotal('999.00');
+    await expect(prepareRecoveryOrder(f.db, f.run, 'cod')).rejects.toThrow('differs');
+    expect(f.tables.shopify_checkout_recoveries).toHaveLength(0);
+  });
+
+  it('asks for checkout when the draft has no PIN to work from', async () => {
+    const f = fixture();
+    draftOrder(f);
+    const payload = f.tables.shopify_pending_checkouts[0].payload as {
+      event: { raw: { shipping_address: Row } };
+    };
+    payload.event.raw.shipping_address.zip = '-';
+    await expect(prepareRecoveryOrder(f.db, f.run, 'cod')).rejects.toThrow(
+      'complete shipping address'
+    );
   });
 });

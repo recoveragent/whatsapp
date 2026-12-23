@@ -81,7 +81,7 @@ function checkoutKeyFromEvent(event: RecoverAgentAbandonedCheckoutEvent): string
 function formatShippingAddress(event: RecoverAgentAbandonedCheckoutEvent): string | null {
   const parts = [event.address1, event.city, event.state, event.zip]
     .map((part) => (typeof part === 'string' ? part.trim() : ''))
-    .filter(Boolean);
+    .filter((part) => part && part !== '-');
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
@@ -224,6 +224,16 @@ export async function ingestRecoverAgentAbandonedCheckout(args: {
     [RECOVER_AGENT_MIRROR_PAYLOAD_KEY]: true,
     event,
   };
+
+  // The customer already answered this checkout's reminder. Updating their draft
+  // order can report it as abandoned again; that must not restart the reminder.
+  const { data: answered } = await args.db
+    .from('shopify_checkout_recoveries')
+    .select('id')
+    .eq('account_id', args.accountId)
+    .eq('checkout_id', checkoutKey)
+    .maybeSingle();
+  if (answered) return;
 
   const { error } = await args.db.from('shopify_pending_checkouts').upsert(
     {
