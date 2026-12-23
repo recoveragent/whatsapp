@@ -4,9 +4,10 @@ import {
   parseTemplateResponseConfig,
   resolveTemplateResponseStartKey,
 } from './template-response-trigger';
-import { assertNoOrderSinceRecoveryStarted, confirmRecoveryCod, RecoveryAlreadyOrderedError } from '@/lib/shopify/recovery-orders';
+import { assertNoOrderSinceRecoveryStarted, confirmRecoveryCod, refreshStaleCodQuote, RecoveryAlreadyOrderedError } from '@/lib/shopify/recovery-orders';
 import { withoutVariableFallbacks } from './variable-fallback';
 import { beginPaymentCollection } from "@/lib/payments/collect-payment";
+import { releaseCheckoutPayment } from "@/lib/payments/release-checkout-payment";
 /**
  * Flow runner.
  *
@@ -1779,6 +1780,33 @@ async function startMatchingFlowAfterExit(
   return startNewRun(db, flow, input, nodes);
 }
 
+/**
+ * The payment buttons on the first recovery message stay tappable, so a
+ * customer can change their mind at any later step. Returns the review step
+ * for the tapped method.
+ */
+function findPaymentSwitch(
+  currentNode: FlowNodeRow,
+  nodes: Map<string, FlowNodeRow>,
+  message: ParsedInbound,
+): FlowNodeRow | null {
+  if (
+    message.kind !== "interactive_reply" ||
+    !["send_buttons", "send_address", "collect_payment"].includes(currentNode.node_type)
+  ) return null;
+  for (const node of nodes.values()) {
+    if (node.node_type !== "send_template") continue;
+    const key = matchReplyId(node, message.reply_id, message.reply_title);
+    const target = key ? nodes.get(key) : null;
+    if (target?.node_type !== "recover_checkout") continue;
+    // Tapping UPI again while its link is open changes nothing.
+    if (currentNode.node_type === "collect_payment" && target.config.action !== "prepare_cod")
+      return null;
+    return target;
+  }
+  return null;
+}
+
 async function handleReplyForActiveRun(
   db: AdminClient,
   run: FlowRunRow,
@@ -1840,6 +1868,24 @@ async function handleReplyForActiveRun(
   if (!currentNode) {
     await endRun(db, run.id, "failed", "current_node_not_found");
     return { consumed: true, flow_run_id: run.id, outcome: "no_match" };
+  }
+
+  const switchTo = findPaymentSwitch(currentNode, nodes, message);
+  if (switchTo && currentNode.node_type === "collect_payment") {
+    if ((await releaseCheckoutPayment(db, run)) === "kept") {
+      await engineSendText({
+        accountId: run.account_id,
+        userId: run.user_id,
+        conversationId: run.conversation_id!,
+        contactId: run.contact_id!,
+        text: "Your UPI payment is already in progress, so we have kept it. If you have not paid yet, you can still use the payment link above.",
+      });
+      return { consumed: true, flow_run_id: run.id, outcome: "advanced" };
+    }
+    await db.from("flow_runs").update({ status: "active" }).eq("id", run.id).eq("status", "waiting");
+    run.status = "active";
+    const switched = await advanceFromNodeKey(db, run, switchTo.node_key, nodes);
+    return { consumed: true, flow_run_id: run.id, outcome: switched.outcome };
   }
 
   // Payment is confirmed only by the gateway. Questions and "I paid" replies
@@ -1973,6 +2019,8 @@ async function handleReplyForActiveRun(
     }
   }
 
+  matched ??= switchTo?.node_key ?? null;
+
   if (matched) {
     const target = nodes.get(matched);
     if (
@@ -1989,6 +2037,19 @@ async function handleReplyForActiveRun(
       )
         return { consumed: true, flow_run_id: run.id, outcome: 'no_match' };
       try {
+        if (await refreshStaleCodQuote(db, run)) {
+          // Nothing is ordered on an old quote: show the summary again.
+          await engineSendText({
+            accountId: run.account_id,
+            userId: run.user_id,
+            conversationId: run.conversation_id!,
+            contactId: run.contact_id!,
+            text: 'It has been a while, so we checked your order again. Please review it and confirm once more.',
+          });
+          await sendButtonsAndSuspend(db, run, currentNode);
+          await scheduleSuspendingNodePaths(db, run, currentNode, true);
+          return { consumed: true, flow_run_id: run.id, outcome: 'advanced' };
+        }
         await confirmRecoveryCod(db, run);
       } catch (error) {
         run.vars = {

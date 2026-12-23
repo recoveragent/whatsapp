@@ -14,7 +14,7 @@ function node(
 export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
   name: 'Abandoned checkout — COD or UPI',
   description:
-    'Recover Agent / checkout-app recovery. Choose COD confirmation in WhatsApp or checkout-page routing in Review COD checkout. Online payments use the saved checkout total and create a paid Shopify order. Select approved recovery_payment_choice and recovery_payment_request templates for each brand before activation. Native Shopify stores can change the trigger to Shopify: abandoned checkout.',
+    'Recover Agent / checkout-app recovery. Customers pick COD or UPI, then confirm or change their address in WhatsApp. Online payments use the saved checkout total and create a paid Shopify order. Select approved recovery_payment_choice_v2 and recovery_payment_request templates for each brand before activation. Native Shopify stores can change the trigger to Shopify: abandoned checkout.',
   trigger_type: 'shopify_checkout_app_abandoned',
   trigger_config: {
     phone_path: 'phone',
@@ -29,7 +29,8 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
   },
   entry_node_id: 'start',
   fallback_policy: {
-    on_unknown_reply: 'reprompt',
+    // Questions go to the inbox or AI agent; the buttons stay tappable.
+    on_unknown_reply: 'ignore',
     max_reprompts: 2,
     on_timeout_hours: 24,
     on_exhaust: 'handoff',
@@ -43,32 +44,39 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
       'recovery_message',
       'send_template',
       {
-        template_name: 'recovery_payment_choice',
+        template_name: 'recovery_payment_choice_v2',
         language: 'en_US',
         variables: {
           // Each brand uploads its header image fallback in the flow before activation.
           header_media: '{{ vars.product_image }}',
-          '1': '{{ vars.customer_name | "Customer" }}',
-          '2': '{{ vars.order_items | "your items" }}',
-          '3': '{{ vars.order_total | "See checkout" }}',
-          '4': '{{ vars.shipping_address | "Confirm on checkout" }}',
+          '1': '{{ vars.customer_name | "there" }}',
+          '2': '{{ vars.order_items | "Your cart" }}',
+          '3': '{{ vars.order_total | "-" }}',
         },
         buttons: [
-          {
-            reply_id: 'Cash on Delivery',
-            title: 'Cash on Delivery',
-            next_node_key: 'review_cod',
-          },
-          {
-            reply_id: 'Pay by UPI',
-            title: 'Pay by UPI',
-            next_node_key: 'review_upi',
-          },
+          { reply_id: 'Cash on Delivery', title: 'Cash on Delivery', next_node_key: 'review_cod' },
+          { reply_id: 'Pay by UPI', title: 'Pay by UPI', next_node_key: 'review_upi' },
+          { reply_id: 'I have a question', title: 'I have a question', next_node_key: 'ask_question' },
         ],
         next_node_key: '',
       },
       0,
       150
+    ),
+    node(
+      // Waits here: the typed question goes to the inbox or AI agent, and
+      // the customer can still order when ready.
+      'ask_question',
+      'send_buttons',
+      {
+        text: 'Sure, please type your question and we will help.\nWhenever you are ready, choose how to pay.',
+        buttons: [
+          { reply_id: 'ask_cod', title: 'Cash on Delivery', next_node_key: 'review_cod' },
+          { reply_id: 'ask_upi', title: 'Pay by UPI', next_node_key: 'review_upi' },
+        ],
+      },
+      0,
+      330
     ),
     node(
       'review_cod',
@@ -79,6 +87,7 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
         ready_next: 'confirm_cod',
         checkout_next: 'checkout_link',
         failed_next: 'assistance',
+        address_next: 'address_cod',
       },
       -320,
       330
@@ -87,26 +96,28 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
       'confirm_cod',
       'send_buttons',
       {
-        text: '{{ vars.checkout_order_summary | "Please contact us to review your order." }}\n\nPayment: Cash on Delivery. Shall we place this order?',
+        text: '{{ vars.checkout_order_summary | "Please contact us to review your order." }}\n\nPayment: Cash on Delivery. Place this order?\nPrefer UPI? Tap Pay by UPI above.',
         buttons: [
-          {
-            reply_id: 'confirm_cod',
-            title: 'Confirm COD order',
-            next_node_key: 'place_cod',
-          },
-          {
-            reply_id: 'change_details',
-            title: 'Change details',
-            next_node_key: 'checkout_link',
-          },
-          {
-            reply_id: 'cancel_recovery',
-            title: 'Not now',
-            next_node_key: 'end',
-          },
+          { reply_id: 'confirm_cod', title: 'Confirm order', next_node_key: 'place_cod' },
+          { reply_id: 'change_address', title: 'Change address', next_node_key: 'address_cod' },
+          { reply_id: 'cancel_recovery', title: 'Not now', next_node_key: 'not_now' },
         ],
       },
       -320,
+      540
+    ),
+    node(
+      'address_cod',
+      'send_address',
+      {
+        body_text: 'Please share your delivery address. You can check the order before it is placed.',
+        country: 'IN',
+        var_key: 'delivery_address',
+        // A saved-address reply carries no fields, so always ask for them.
+        prefill_from_shopify: false,
+        next_node_key: 'review_cod',
+      },
+      -640,
       540
     ),
     node(
@@ -149,12 +160,40 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
         // Unsupported carts get the checkout link before any payment exists.
         action: 'prepare_prepaid',
         cod_mode: 'create_order',
-        ready_next: 'collect_checkout_payment',
+        ready_next: 'confirm_upi',
         checkout_next: 'checkout_link',
         failed_next: 'assistance',
+        address_next: 'address_upi',
       },
       320,
       330
+    ),
+    node(
+      'confirm_upi',
+      'send_buttons',
+      {
+        text: '{{ vars.checkout_order_summary | "Please contact us to review your order." }}\n\nPayment: UPI. Confirm to get your payment link.\nPrefer cash? Tap Cash on Delivery above.',
+        buttons: [
+          { reply_id: 'confirm_upi', title: 'Confirm and pay', next_node_key: 'collect_checkout_payment' },
+          { reply_id: 'change_address', title: 'Change address', next_node_key: 'address_upi' },
+          { reply_id: 'cancel_recovery', title: 'Not now', next_node_key: 'not_now' },
+        ],
+      },
+      320,
+      540
+    ),
+    node(
+      'address_upi',
+      'send_address',
+      {
+        body_text: 'Please share your delivery address. You can check the order before you pay.',
+        country: 'IN',
+        var_key: 'delivery_address',
+        prefill_from_shopify: false,
+        next_node_key: 'review_upi',
+      },
+      640,
+      540
     ),
     node(
       'collect_checkout_payment',
@@ -198,7 +237,7 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
         failed_next: 'assistance',
       },
       320,
-      540
+      760
     ),
     node(
       'paid_receipt',
@@ -208,16 +247,30 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
         next_node_key: 'end',
       },
       320,
-      760
+      960
     ),
     node(
       'payment_expired',
+      'send_buttons',
+      {
+        text: 'Your payment link has expired. Would you like to try again?',
+        buttons: [
+          { reply_id: 'new_link', title: 'New payment link', next_node_key: 'review_upi' },
+          { reply_id: 'switch_cod', title: 'Cash on Delivery', next_node_key: 'review_cod' },
+          { reply_id: 'cancel_recovery', title: 'Not now', next_node_key: 'not_now' },
+        ],
+      },
+      640,
+      960
+    ),
+    node(
+      'not_now',
       'send_message',
       {
-        text: 'Your payment link has expired. Our team can help you complete your order.',
-        next_node_key: 'handoff',
+        text: 'No problem, your cart is saved. Finish any time: {{ vars.checkout_url | "just message us here" }}',
+        next_node_key: 'end',
       },
-      560,
+      0,
       960
     ),
     node(
@@ -228,7 +281,7 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
         next_node_key: 'handoff',
       },
       80,
-      960
+      1140
     ),
     node(
       'handoff',
@@ -237,7 +290,7 @@ export const CHECKOUT_RECOVERY_SNAPSHOT: FlowSnapshot = {
         note: 'Checkout recovery needs assistance. Check payment status and Shopify recovery reference before placing an order or requesting payment.',
       },
       160,
-      1140
+      1320
     ),
     node('end', 'end', {}, -320, 1140),
   ],

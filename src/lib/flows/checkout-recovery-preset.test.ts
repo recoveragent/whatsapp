@@ -105,7 +105,7 @@ describe('global checkout recovery flow', () => {
       node_type: 'recover_checkout',
       config: {
         action: 'prepare_prepaid',
-        ready_next: 'collect_checkout_payment',
+        ready_next: 'confirm_upi',
         checkout_next: 'checkout_link',
         failed_next: 'assistance',
       },
@@ -124,10 +124,10 @@ describe('global checkout recovery flow', () => {
   it('renders and reconnects all recovery branches', () => {
     const nodes = CHECKOUT_RECOVERY_SNAPSHOT.nodes as BuilderNode[];
     const review = nodes.find((n) => n.node_key === 'review_cod')!;
-    expect(outgoingSlots(review)).toHaveLength(3);
+    expect(outgoingSlots(review)).toHaveLength(4);
     expect(
       deriveCanvasEdges(nodes).filter((e) => e.source === review.node_key)
-    ).toHaveLength(3);
+    ).toHaveLength(4);
     expect(applyEdgeConnection(review, 'checkout', 'end')).toEqual({
       checkout_next: 'end',
     });

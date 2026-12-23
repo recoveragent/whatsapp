@@ -8,6 +8,7 @@ import {
   assertNoOrderSinceRecoveryStarted,
   RecoveryAlreadyOrderedError,
 } from '@/lib/shopify/recovery-orders';
+import { releaseCheckoutPayment } from '@/lib/payments/release-checkout-payment';
 
 export async function executeCheckoutRecovery(
   db: SupabaseClient,
@@ -26,6 +27,15 @@ export async function executeCheckoutRecovery(
     return c.failed_next;
   }
   try {
+    if (c.action !== 'place_cod') {
+      run.vars = {
+        ...run.vars,
+        checkout_payment_method: c.action === 'prepare_cod' ? 'cod' : 'upi',
+      };
+      // A retry or a change of method must not leave an old link payable.
+      if ((await releaseCheckoutPayment(db, run)) === 'kept')
+        throw new Error('A payment for this checkout is already in progress.');
+    }
     if (c.action === 'prepare_cod' && c.cod_mode === 'checkout') {
       const url = new URL(String(run.vars.checkout_url ?? ''));
       if (url.protocol !== 'https:')
@@ -87,6 +97,12 @@ export async function executeCheckoutRecovery(
             : {}),
         },
       });
+    if (
+      c.address_next &&
+      !run.vars.delivery_address &&
+      /complete shipping address/i.test(detail)
+    )
+      return c.address_next;
     // Only preparation failures can fall back to checkout. A completion may have
     // reached Shopify even if its response was lost; never invite another order.
     if (

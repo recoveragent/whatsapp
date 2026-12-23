@@ -183,9 +183,9 @@ const PRESETS: Record<string, AdminTemplatePreset> = {
     slug: 'recovery_payment_choice',
     title: 'Checkout recovery — payment choice',
     description:
-      'Product image, customer, items, total and address, with COD and online payment replies. Pairs with the global checkout payment recovery flow.',
+      'Product image, customer, items and total, with COD, UPI and question replies. The address is confirmed after the customer picks one. Pairs with the global checkout payment recovery flow.',
     icon: 'cart',
-    name: 'recovery_payment_choice',
+    name: 'recovery_payment_choice_v2',
     category: 'Marketing',
     language: 'en_US',
     header_format: 'image',
@@ -195,17 +195,13 @@ const PRESETS: Record<string, AdminTemplatePreset> = {
     media_note:
       'Upload a sample product image for approval. The flow sends the checkout product image at runtime.',
     body_text:
-      'Hi {{1}}, your checkout for {{2}} is waiting.\nTotal: INR {{3}}\nShipping address: {{4}}\nHow would you like to complete your order?',
-    body_samples: [
-      'Mohan',
-      'Cotton shirt × 1',
-      '1299.00',
-      '12 Main Road, Bengaluru, Karnataka 560001',
-    ],
-    footer_text: 'Review and confirm before placing your order.',
+      'Hi {{1}}, you left something special behind 🎁\n\n*{{2}}*\nTotal: *₹{{3}}*\n\nComplete your order in one tap, right here on WhatsApp.\n\nHow would you like to pay?',
+    body_samples: ['Mohan', 'Cotton shirt × 1', '1299.00'],
+    footer_text: 'You can check your address before ordering.',
     buttons: [
       { type: 'QUICK_REPLY', text: 'Cash on Delivery' },
       { type: 'QUICK_REPLY', text: 'Pay by UPI' },
+      { type: 'QUICK_REPLY', text: 'I have a question' },
     ],
   },
   recovery_payment_request: {

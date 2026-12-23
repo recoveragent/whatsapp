@@ -5,12 +5,15 @@ export interface CheckoutRecoveryNodeConfig {
   ready_next: string;
   checkout_next: string;
   failed_next: string;
+  /** Where to ask for the address when the checkout's is incomplete. */
+  address_next?: string;
 }
 
 export const CHECKOUT_RECOVERY_BRANCHES = [
   { id: 'ready', field: 'ready_next', label: 'Ready / order placed' },
   { id: 'checkout', field: 'checkout_next', label: 'Continue on checkout' },
   { id: 'failed', field: 'failed_next', label: 'Needs assistance' },
+  { id: 'address', field: 'address_next', label: 'Ask for address' },
 ] as const;
 
 export function checkoutRecoveryConfigErrors(c: Record<string, unknown>) {

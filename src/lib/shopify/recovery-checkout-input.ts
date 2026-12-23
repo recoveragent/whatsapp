@@ -15,9 +15,40 @@ function checkoutParts(payload: unknown) {
   return { mirror, event, raw, address };
 }
 
+/** A submitted WhatsApp address form, in checkout address fields. */
+export function deliveryFromForm(value: unknown): Row | null {
+  const form = row(value);
+  const zip = text(form.in_pin_code);
+  if (!zip && !text(form.address)) return null;
+  const [first = '', ...rest] = text(form.name).split(/\s+/);
+  return {
+    first_name: first,
+    last_name: rest.join(' '),
+    address1: [
+      form.house_number,
+      form.floor_number,
+      form.tower_number,
+      form.building_name,
+      form.address,
+    ]
+      .map(text)
+      .filter(Boolean)
+      .join(', '),
+    address2: text(form.landmark_area),
+    city: text(form.city),
+    province: text(form.state),
+    zip,
+    country_code: 'IN',
+    phone: text(form.phone_number),
+  };
+}
+
 /** The PIN to look up when the address is missing its city or state. */
-export function missingPlacePin(payload: unknown): string | null {
-  const { address } = checkoutParts(payload);
+export function missingPlacePin(
+  payload: unknown,
+  delivery?: Row | null
+): string | null {
+  const address = delivery ?? checkoutParts(payload).address;
   if (part(address.city) && part(address.province ?? address.state))
     return null;
   const zip = part(address.zip ?? address.pincode);
@@ -120,9 +151,12 @@ export function draftInputFor(
 export function recoveryCheckoutInput(
   payload: unknown,
   /** Fills a missing city or state, e.g. from the PIN code. */
-  place?: { city?: string | null; province?: string | null } | null
+  place?: { city?: string | null; province?: string | null } | null,
+  /** The address the customer typed in chat, which replaces the checkout's. */
+  delivery?: Row | null
 ): RecoveryCheckoutInput {
-  const { mirror, event, raw, address } = checkoutParts(payload);
+  const { mirror, event, raw, address: saved } = checkoutParts(payload);
+  const address = delivery ?? saved;
   const isDraft = raw.__source === 'shopify_draft_order';
   const draftNumber = String(raw.admin_graphql_api_id ?? '').match(
     /^gid:\/\/shopify\/DraftOrder\/(\d+)$/
@@ -236,7 +270,7 @@ export function recoveryCheckoutInput(
       ? codTotalPaise - expectedPaise
       : 0;
   const rawPhone = text(
-    event.phone ?? address.phone ?? row(raw.customer).phone
+    event.phone ?? saved.phone ?? row(raw.customer).phone
   );
   // The same international phone is used for the draft and customer linking.
   const phone = shopifyPhone(rawPhone);

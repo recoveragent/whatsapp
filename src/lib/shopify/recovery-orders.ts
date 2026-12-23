@@ -7,6 +7,7 @@ import { phonesMatch } from '@/lib/whatsapp/phone-utils';
 import { fetchOrderPaymentState, markOrderAsPaid } from './admin-api';
 import { normalizeShopDomain } from './normalize-shop';
 import {
+  deliveryFromForm,
   draftInputFor,
   missingPlacePin,
   quotePaise,
@@ -216,10 +217,12 @@ async function checkout(
     throw new Error('An active saved checkout is required.');
   if (queued.contact_id && queued.contact_id !== run.contact_id)
     throw new Error('Checkout customer does not match.');
-  const pin = knownPlace ? null : missingPlacePin(queued.payload);
+  const delivery = deliveryFromForm(run.vars.delivery_address);
+  const pin = knownPlace ? null : missingPlacePin(queued.payload, delivery);
   const input = recoveryCheckoutInput(
     queued.payload,
-    knownPlace ?? (pin ? await lookupPinPlace(pin) : null)
+    knownPlace ?? (pin ? await lookupPinPlace(pin) : null),
+    delivery
   );
   const { data: contact, error: contactError } = await db
     .from('contacts')
@@ -548,6 +551,17 @@ async function adoptDraft(
   return draftFromResult(result.draftOrderUpdate);
 }
 
+/** Whether the draft still ships somewhere other than the address just typed. */
+function addressDiffers(
+  current: Draft['shippingAddress'],
+  wanted: Record<string, unknown>
+): boolean {
+  const flat = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  return ['firstName', 'lastName', 'address1', 'address2', 'city', 'zip', 'phone'].some(
+    (key) => flat(current?.[key as keyof NonNullable<Draft['shippingAddress']>]) !== flat(wanted[key])
+  );
+}
+
 export async function prepareRecoveryOrder(
   db: SupabaseClient,
   run: FlowRunRow,
@@ -574,13 +588,8 @@ export async function prepareRecoveryOrder(
   const draftInput = draftInputFor(input, method);
   const codChargePaise = method === 'cod' ? input.codChargePaise : 0;
   if (existing?.draft_order_id) {
-    if (
-      !existing.quoted_at ||
-      Date.now() - Date.parse(existing.quoted_at) > 15 * 60_000
-    )
-      throw new Error(
-        'The order quote has expired. Continue on the checkout page.'
-      );
+    // An old quote is fine here: everything is re-checked against Shopify and
+    // the customer reviews the summary again before anything is ordered.
     const live = await gql<{ draftOrder: Draft | null }>(
       c,
       RECOVERY_DRAFT_GET,
@@ -589,8 +598,14 @@ export async function prepareRecoveryOrder(
     if (!live.draftOrder || live.draftOrder.order)
       throw new Error('This checkout is no longer available.');
     checkQuote(live.draftOrder, existing);
-    if (Number(existing.amount_paise) !== expectedPaise) {
-      // The customer switched payment method: re-price the same draft.
+    const moved =
+      !!deliveryFromForm(run.vars.delivery_address) &&
+      addressDiffers(
+        live.draftOrder.shippingAddress,
+        draftInput.shippingAddress as Record<string, unknown>
+      );
+    if (moved || Number(existing.amount_paise) !== expectedPaise) {
+      // New payment method or address: update and re-price the same draft.
       const repriced = await gql<{
         draftOrderUpdate: {
           draftOrder: Draft | null;
@@ -604,6 +619,12 @@ export async function prepareRecoveryOrder(
             ? {}
             : { lineItems: draftInput.lineItems }),
           shippingLine: draftInput.shippingLine,
+          ...(moved
+            ? {
+                shippingAddress: draftInput.shippingAddress,
+                billingAddress: draftInput.shippingAddress,
+              }
+            : {}),
           reserveInventoryUntil,
           // A draft first quoted for UPI has no terms; COD needs them.
           ...(method === 'cod' ? await codPaymentTerms(c) : {}),
@@ -641,14 +662,22 @@ export async function prepareRecoveryOrder(
       };
     }>(c, RECOVERY_RESERVE, {
       id: existing.draft_order_id,
-      input: { reserveInventoryUntil },
+      input: {
+        reserveInventoryUntil,
+        // A draft first quoted for UPI has no terms, even at the same price.
+        ...(method === 'cod' ? await codPaymentTerms(c) : {}),
+      },
     });
     const reservedDraft = draftFromResult(updated.draftOrderUpdate);
     checkQuote(reservedDraft, existing);
     const summary = recoverySummary(reservedDraft, expectedPaise, codChargePaise);
     const { error: reserveError } = await db
       .from('shopify_checkout_recoveries')
-      .update({ reserved_until: reserveInventoryUntil, summary })
+      .update({
+        reserved_until: reserveInventoryUntil,
+        summary,
+        quoted_at: new Date().toISOString(),
+      })
       .eq('id', existing.id);
     if (reserveError) throw reserveError;
     return { ...existing, reserved_until: reserveInventoryUntil, summary };
@@ -737,6 +766,52 @@ export async function prepareRecoveryOrder(
     .single();
   if (updateError) throw updateError;
   return result as RecoveryOrder;
+}
+
+/**
+ * A customer often taps "Confirm" long after reading the summary. Re-checks
+ * price, address and stock and restarts the quote window, so they can be asked
+ * to confirm again. False when the quote is still fresh or cannot be refreshed;
+ * throws when the live checkout no longer matches what they reviewed.
+ */
+export async function refreshStaleCodQuote(db: SupabaseClient, run: FlowRunRow): Promise<boolean> {
+  const recovery = await load(db, run);
+  if (
+    !recovery?.draft_order_id ||
+    recovery.id !== run.vars.checkout_recovery_id ||
+    recovery.status !== 'quoted' ||
+    recovery.payment_request_id ||
+    !recovery.quoted_at ||
+    Date.now() - Date.parse(recovery.quoted_at) <= 15 * 60_000
+  )
+    return false;
+  const c = await connection(db, run.account_id);
+  const live = await gql<{ draftOrder: Draft | null }>(c, RECOVERY_DRAFT_GET, {
+    id: recovery.draft_order_id,
+  });
+  if (!live.draftOrder || live.draftOrder.order)
+    throw new Error('This checkout is no longer available.');
+  checkQuote(live.draftOrder, recovery);
+  const fresh = await checkout(db, run, {
+    city: live.draftOrder.shippingAddress?.city,
+    province: live.draftOrder.shippingAddress?.province,
+  });
+  if (quotePaise(fresh.input, 'cod') !== Number(recovery.amount_paise))
+    throw new Error(
+      'The order details changed after review. Please use checkout or ask our team for help.'
+    );
+  await checkInventory(fresh.c, fresh.input.draftInput);
+  const { data: requoted, error } = await db
+    .from('shopify_checkout_recoveries')
+    .update({ quoted_at: new Date().toISOString() })
+    .eq('id', recovery.id)
+    .eq('status', 'quoted')
+    .is('payment_request_id', null)
+    .select('id')
+    .maybeSingle();
+  if (error || !requoted)
+    throw new Error('This checkout is already being completed.');
+  return true;
 }
 
 /** Called only after an actual WhatsApp button reply, never from text or trigger variables. */
