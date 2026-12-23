@@ -26,7 +26,7 @@ export function buildExternalIdempotencyKey(
       return `shopify:${trigger}:${checkoutKey}`
     }
 
-    if (trigger === 'shopify_checkout_app_abandoned') {
+    if (trigger === 'shopify_checkout_app_abandoned' || trigger === 'shopify_draft_order_abandoned') {
       const cartKey =
         typeof vars.checkout_id === 'string' && vars.checkout_id.trim()
           ? vars.checkout_id.trim()

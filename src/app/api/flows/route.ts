@@ -132,7 +132,10 @@ export async function POST(request: Request) {
       trigger_config,
     )
   }
-  if (trigger_type === 'shopify_checkout_abandoned') {
+  if (
+    trigger_type === 'shopify_checkout_abandoned' ||
+    trigger_type === 'shopify_draft_order_abandoned'
+  ) {
     trigger_config = mergeAbandonedCheckoutSkipTriggerConfig(
       trigger_config,
       trigger_config,

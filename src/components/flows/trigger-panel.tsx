@@ -156,8 +156,15 @@ export function summarizeTrigger(
         }
         return bits.join(" · ");
       }
-      if (triggerType === "shopify_checkout_app_abandoned") {
-        const bits = ["Checkout app webhook (GoKwik, Fastrr, …)"];
+      if (
+        triggerType === "shopify_checkout_app_abandoned" ||
+        triggerType === "shopify_draft_order_abandoned"
+      ) {
+        const bits = [
+          triggerType === "shopify_draft_order_abandoned"
+            ? "Draft orders from Recover Agent"
+            : "Checkout app webhook (GoKwik, Fastrr, …)",
+        ];
         if (triggerConfig.skip_recent_order_enabled) {
           const days =
             typeof triggerConfig.skip_recent_order_days === "number"
@@ -416,6 +423,19 @@ export function TriggerPanel({
             config={state.trigger_config as unknown as FlowWebhookTriggerConfig}
             onChange={(c) => setState((s) => ({ ...s, trigger_config: c }))}
           />
+        )}
+        {state.trigger_type === "shopify_draft_order_abandoned" && (
+          <div className="md:col-span-2 rounded-md border border-border bg-muted/40 px-3 py-2.5">
+            <p className="text-xs font-medium text-foreground">
+              Recover Agent draft orders
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+              Starts when Recover Agent forwards a draft order. Turn on{" "}
+              <span className="text-foreground">Also forward to WhatsApp API</span>{" "}
+              in the Shopify Draft Order ABC workflow there — no webhook URL is
+              required.
+            </p>
+          </div>
         )}
         {state.trigger_type === "shopify_checkout_app_abandoned" && (
           <div className="md:col-span-2 rounded-md border border-border bg-muted/40 px-3 py-2.5">

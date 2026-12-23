@@ -227,7 +227,8 @@ export function templateVariableGroupsForFlow(
   if (
     triggerType &&
     (isShopifyCheckoutAbandonmentFlowTrigger(triggerType) ||
-      isCheckoutAppFlowTrigger(triggerType))
+      isCheckoutAppFlowTrigger(triggerType) ||
+      triggerType === 'shopify_draft_order_abandoned')
   ) {
     triggerOptions.push(...SHOPIFY_OPTIONS)
   }
@@ -261,7 +262,8 @@ export function templateVariableGroupsForFlow(
       recentShopifyOrders: triggerType?.startsWith('shopify_'),
       recentShopifyCheckouts:
         triggerType === 'shopify_checkout_abandoned' ||
-        triggerType === 'shopify_checkout_app_abandoned',
+        triggerType === 'shopify_checkout_app_abandoned' ||
+        triggerType === 'shopify_draft_order_abandoned',
     })
   }
 

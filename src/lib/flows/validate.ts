@@ -295,6 +295,7 @@ export function validateFlowForActivation(
         ![
           'shopify_checkout_abandoned',
           'shopify_checkout_app_abandoned',
+          'shopify_draft_order_abandoned',
         ].includes(flow.trigger_type)
       )
         issues.push({
@@ -459,7 +460,8 @@ function validateTrigger(
   }
   if (
     trigger_type === "shopify_checkout_abandoned" ||
-    trigger_type === "shopify_checkout_app_abandoned"
+    trigger_type === "shopify_checkout_app_abandoned" ||
+    trigger_type === "shopify_draft_order_abandoned"
   ) {
     issues.push(...validateAbandonedCheckoutSkipRecentOrder(trigger_config));
   }

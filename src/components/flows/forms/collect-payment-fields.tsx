@@ -311,7 +311,8 @@ export function CollectPaymentFields({
       )}
       {(recovery ||
         triggerType === 'shopify_checkout_abandoned' ||
-        triggerType === 'shopify_checkout_app_abandoned') && (
+        triggerType === 'shopify_checkout_app_abandoned' ||
+        triggerType === 'shopify_draft_order_abandoned') && (
         <section className="space-y-2 rounded-lg border p-3">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input

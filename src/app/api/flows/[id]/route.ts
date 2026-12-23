@@ -215,7 +215,8 @@ export async function PUT(
     }
     if (
       effectiveTriggerType === 'shopify_checkout_abandoned' ||
-      effectiveTriggerType === 'shopify_checkout_app_abandoned'
+      effectiveTriggerType === 'shopify_checkout_app_abandoned' ||
+      effectiveTriggerType === 'shopify_draft_order_abandoned'
     ) {
       cfg = mergeAbandonedCheckoutSkipTriggerConfig(cfg, cfg)
     }

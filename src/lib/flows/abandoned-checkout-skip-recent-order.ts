@@ -9,6 +9,7 @@ export const ABANDONED_CHECKOUT_SKIP_RECENT_ORDER_DAYS_MAX = 365
 export const ABANDONED_CHECKOUT_FLOW_TRIGGERS = [
   'shopify_checkout_abandoned',
   'shopify_checkout_app_abandoned',
+  'shopify_draft_order_abandoned',
 ] as const
 
 export type AbandonedCheckoutFlowTrigger =
