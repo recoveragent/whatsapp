@@ -6,6 +6,14 @@ import { useTranslations } from 'next-intl';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { TemplateHeaderMediaField } from '@/components/shared/template-header-media-field';
+import {
+  isStoreLinkButton,
+  personalizeTemplate,
+  storeOrigin,
+} from '@/lib/whatsapp/personalize-template';
 import {
   Dialog,
   DialogContent,
@@ -66,6 +74,12 @@ interface TemplateLibraryDialogProps {
   onEdit: (item: LibraryTemplateItem) => void;
 }
 
+/** What the brand types in before a library template goes to Meta. */
+interface BrandDetails {
+  brandName: string | null;
+  storeUrl: string;
+}
+
 export function TemplateLibraryDialog({
   open,
   onOpenChange,
@@ -80,6 +94,12 @@ export function TemplateLibraryDialog({
     slug: string;
     index: number;
   } | null>(null);
+  // Kept across templates so the brand types these only once. `null` means
+  // untouched, so the account name can still arrive and prefill it.
+  const [details, setDetails] = useState<BrandDetails>({
+    brandName: null,
+    storeUrl: '',
+  });
 
   // Keep the picked template while it is listed. Once it leaves the list (it
   // was approved), move to whichever template took its place.
@@ -179,6 +199,8 @@ export function TemplateLibraryDialog({
               item={selected}
               approvingSlug={approvingSlug}
               businessName={businessName}
+              details={details}
+              onDetailsChange={setDetails}
               onApprove={onApprove}
               onEdit={onEdit}
             />
@@ -193,23 +215,87 @@ function LibraryPreviewPanel({
   item,
   approvingSlug,
   businessName,
+  details,
+  onDetailsChange,
   onApprove,
   onEdit,
 }: {
   item: LibraryTemplateItem;
   approvingSlug: string | null;
   businessName?: string;
+  details: BrandDetails;
+  onDetailsChange: (details: BrandDetails) => void;
   onApprove: (item: LibraryTemplateItem) => void;
   onEdit: (item: LibraryTemplateItem) => void;
 }) {
   const t = useTranslations('Settings.templates');
-  const { payload } = item;
+  const [media, setMedia] = useState<{ slug: string; url: string } | null>(null);
+  const brandName = details.brandName ?? businessName ?? '';
   const needsMedia = libraryTemplateNeedsMedia(item);
+  const mediaUrl = media?.slug === item.slug ? media.url : '';
+  const needsStore = item.payload.buttons.some(isStoreLinkButton);
+  const payload = personalizeTemplate(
+    needsMedia
+      ? { ...item.payload, header_media_url: mediaUrl }
+      : item.payload,
+    { brandName, storeUrl: details.storeUrl }
+  );
+  const filled: LibraryTemplateItem = { ...item, payload };
+  const ready =
+    brandName.trim() !== '' &&
+    (!needsStore || storeOrigin(details.storeUrl) !== null) &&
+    !libraryTemplateNeedsMedia(filled);
   const busy = approvingSlug === item.slug;
+  const format = item.payload.header_format;
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
-      <div className="bg-muted/30 min-h-0 flex-1 overflow-y-auto rounded-xl px-3 py-4">
+    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+      <div className="shrink-0 space-y-3">
+        <div className="space-y-1">
+          <Label htmlFor="library-brand-name" className="text-xs">
+            {t('libraryBrandName')}
+          </Label>
+          <Input
+            id="library-brand-name"
+            value={brandName}
+            maxLength={60}
+            onChange={(e) =>
+              onDetailsChange({ ...details, brandName: e.target.value })
+            }
+          />
+        </div>
+        {needsStore ? (
+          <div className="space-y-1">
+            <Label htmlFor="library-store-url" className="text-xs">
+              {t('libraryStoreUrl')}
+            </Label>
+            <Input
+              id="library-store-url"
+              type="url"
+              placeholder="https://your-store.com"
+              value={details.storeUrl}
+              onChange={(e) =>
+                onDetailsChange({ ...details, storeUrl: e.target.value })
+              }
+            />
+          </div>
+        ) : null}
+        {needsMedia && format !== 'none' && format !== 'text' ? (
+          <div className="space-y-2">
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              {item.media_note || t('libraryNeedsMedia')}
+            </p>
+            <TemplateHeaderMediaField
+              key={item.slug}
+              headerFormat={format}
+              value={mediaUrl}
+              onChange={(url) => setMedia({ slug: item.slug, url })}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      <div className="bg-muted/30 min-h-64 flex-1 overflow-y-auto rounded-xl px-3 py-4">
         <TemplateMobilePreview
           key={item.slug}
           bodyText={fillSamples(payload.body_text, payload.body_samples)}
@@ -224,22 +310,16 @@ function LibraryPreviewPanel({
           headerMediaUrl={payload.header_media_url || null}
           footerText={payload.footer_text || null}
           buttons={payload.buttons}
-          businessName={businessName}
+          businessName={brandName || businessName}
         />
       </div>
-
-      {needsMedia ? (
-        <p className="shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          {item.media_note || t('libraryNeedsMedia')}
-        </p>
-      ) : null}
 
       <div className="flex shrink-0 gap-2">
         <Button
           type="button"
           variant="outline"
           className="flex-1"
-          onClick={() => onEdit(item)}
+          onClick={() => onEdit(filled)}
           disabled={busy}
         >
           <Pencil className="size-4" />
@@ -248,8 +328,8 @@ function LibraryPreviewPanel({
         <Button
           type="button"
           className="flex-1"
-          onClick={() => onApprove(item)}
-          disabled={busy || needsMedia || approvingSlug !== null}
+          onClick={() => onApprove(filled)}
+          disabled={!ready || approvingSlug !== null}
         >
           {busy ? (
             <Loader2 className="size-4 animate-spin" />

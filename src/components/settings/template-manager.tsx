@@ -164,7 +164,8 @@ function renderFormPreviewHeader(header: string, sample: string): string {
 export function TemplateManager() {
   const t = useTranslations('Settings.templates');
   const supabase = createClient();
-  const { accountId, loading: authLoading, profileLoading } = useAuth();
+  const { accountId, account, loading: authLoading, profileLoading } =
+    useAuth();
 
   const [loading, setLoading] = useState(true);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -569,7 +570,7 @@ export function TemplateManager() {
           next[index] = {
             ...current,
             ...(patch.text !== undefined && { text: patch.text }),
-            ...(patch.url !== undefined && { url: patch.url, url_purpose: 'custom' as const }),
+            ...(patch.url !== undefined && { url: patch.url }),
             ...(patch.example !== undefined && { example: patch.example }),
           };
           break;
@@ -1376,6 +1377,7 @@ export function TemplateManager() {
         onOpenChange={setLibraryOpen}
         items={libraryItems}
         approvingSlug={approvingSlug}
+        businessName={account?.name}
         onApprove={(item) => void approveLibraryTemplate(item)}
         onEdit={editLibraryTemplate}
       />
