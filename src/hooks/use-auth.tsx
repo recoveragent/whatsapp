@@ -488,7 +488,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const supabase = createClient();
-    await supabase.auth.signOut();
+    // Only this browser: the default also ends this login on every other computer.
+    await supabase.auth.signOut({ scope: 'local' });
     setUser(null);
     setProfile(null);
     setAccount(null);
