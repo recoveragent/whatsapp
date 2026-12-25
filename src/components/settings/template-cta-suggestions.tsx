@@ -32,9 +32,10 @@ export function TemplateCtaSuggestions({
   onApply: (button: TemplateButton) => void;
   initialPurpose?: CtaPurpose;
 }) {
-  const [purpose, setPurpose] = useState<CtaPurpose>(
-    button.url ? buttonCtaPurpose(button) : initialPurpose
-  );
+  // Read from the button, not local state: the choice has to be saved with it,
+  // even when the admin keeps their own URL and never clicks "Fill in link".
+  const purpose =
+    button.url_purpose || button.url ? buttonCtaPurpose(button) : initialPurpose;
   const [storeUrl, setStoreUrl] = useState(() => {
     if (['checkout', 'order_status'].includes(buttonCtaPurpose(button))) {
       try {
@@ -76,7 +77,7 @@ export function TemplateCtaSuggestions({
         <Select
           value={purpose}
           onValueChange={(v) => {
-            if (isCtaPurpose(v)) setPurpose(v);
+            if (isCtaPurpose(v)) onApply({ ...button, url_purpose: v });
           }}
         >
           <SelectTrigger className="bg-background min-w-48 flex-1">

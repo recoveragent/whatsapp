@@ -800,7 +800,7 @@ export function AdminTemplatePushPanel() {
           next[index] = {
             ...current,
             ...(patch.text !== undefined && { text: patch.text }),
-            ...(patch.url !== undefined && { url: patch.url, url_purpose: 'custom' }),
+            ...(patch.url !== undefined && { url: patch.url }),
             ...(patch.example !== undefined && { example: patch.example }),
           };
           break;

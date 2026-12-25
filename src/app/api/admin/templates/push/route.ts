@@ -5,6 +5,7 @@
 import { NextResponse } from 'next/server'
 
 import { toErrorResponse } from '@/lib/auth/account'
+import { fillBrandName } from '@/lib/whatsapp/personalize-template'
 import { requireSuperAdmin } from '@/lib/auth/super-admin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { submitTemplateForAccount } from '@/lib/whatsapp/submit-template-for-account'
@@ -127,11 +128,24 @@ export async function POST(request: Request) {
       const authorUserId =
         (brand.owner_user_id as string | null) ?? userId
 
+      // `{brand}` becomes each brand's own name.
+      const name = brand.name as string
+      const fill = (text?: string) => text && fillBrandName(text, name)
+
       const result = await submitTemplateForAccount({
         supabase: admin,
         accountId: brandId,
         userId: authorUserId,
-        payload,
+        payload: {
+          ...payload,
+          header_content: fill(payload.header_content),
+          body_text: fillBrandName(payload.body_text, name),
+          footer_text: fill(payload.footer_text),
+          buttons: payload.buttons?.map((button) => ({
+            ...button,
+            text: fillBrandName(button.text, name),
+          })),
+        },
       })
 
       if (result.ok) {
