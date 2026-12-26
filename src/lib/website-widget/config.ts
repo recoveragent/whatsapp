@@ -12,6 +12,9 @@ const WIDGET_MAX_ASSISTANT_CHARS = 4500;
 const WIDGET_MAX_SEEN_VARIANTS = 40;
 export const WIDGET_MAX_DOMAINS = 20;
 
+export type WidgetMode = 'ai_chat' | 'whatsapp';
+export const WIDGET_MAX_WHATSAPP_MESSAGE_CHARS = 300;
+
 export interface WidgetConfigRow {
   account_id: string;
   public_key: string;
@@ -36,10 +39,12 @@ export interface WidgetConfigRow {
   whatsapp_number: string | null;
   daily_reply_limit: number;
   page_rules: PageRules;
+  mode: WidgetMode;
+  whatsapp_message: string | null;
 }
 
 const WIDGET_COLUMNS =
-  'account_id, public_key, enabled, desktop_side_offset, desktop_bottom_offset, mobile_side_offset, mobile_bottom_offset, desktop_position, mobile_position, allowed_domains, title, greeting, launcher_greeting_enabled, launcher_greeting_text, launcher_greeting_delay, launcher_indicator, avatar_url, show_whatsapp_link, suggested_questions, accent_color, whatsapp_number, daily_reply_limit, page_rules';
+  'account_id, public_key, enabled, desktop_side_offset, desktop_bottom_offset, mobile_side_offset, mobile_bottom_offset, desktop_position, mobile_position, allowed_domains, title, greeting, launcher_greeting_enabled, launcher_greeting_text, launcher_greeting_delay, launcher_indicator, avatar_url, show_whatsapp_link, suggested_questions, accent_color, whatsapp_number, daily_reply_limit, page_rules, mode, whatsapp_message';
 
 /** An enabled widget by its public key, or null. Never distinguishes why. */
 export async function loadEnabledWidget(
@@ -152,6 +157,15 @@ export function buildWhatsAppUrl(
     ? `Hi, I was chatting on your website: ${question.trim().slice(0, 300)}`
     : 'Hi, I have a question from your website.';
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+}
+
+/** wa.me link for the plain floating button, with the brand's opening line. */
+export function buildWhatsAppButtonUrl(
+  number: string | null,
+  message: string | null
+): string | null {
+  if (!number || !message?.trim()) return buildWhatsAppUrl(number);
+  return `https://wa.me/${number}?text=${encodeURIComponent(message.trim())}`;
 }
 
 /** The handoff line for this channel. The brand's WhatsApp handoff message

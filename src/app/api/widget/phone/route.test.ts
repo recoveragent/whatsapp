@@ -44,6 +44,11 @@ describe('website phone capture', () => {
     expect((await POST(req('9876543210', '91'))).status).toBe(400);
     expect((await POST(req('9876543210', '+91', 'https://evil.test'))).status).toBe(404);
   });
+  it('is closed for a plain WhatsApp button', async () => {
+    h.widget = { account_id: 'brand', allowed_domains: ['example.com'], mode: 'whatsapp' };
+    expect((await POST(req('9876543210'))).status).toBe(404);
+    expect(h.update).not.toHaveBeenCalled();
+  });
   it('does not claim success if the session was not saved', async () => {
     h.result = { data: null, error: null };
     expect((await POST(req('9876543210'))).status).toBe(503);

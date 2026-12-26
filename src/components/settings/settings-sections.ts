@@ -138,7 +138,6 @@ export function isSettingsSectionVisible(
   flags?: SettingsFeatureFlags,
 ): boolean {
   if (section === 'instagram') return flags?.instagramEnabled === true;
-  if (section === 'website_widget') return flags?.aiAgentsEnabled === true;
   if (section === 'deals' || section === 'google_sheets' || section === 'cadences') {
     return isLeadGenBrand(category);
   }

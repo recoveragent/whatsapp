@@ -27,6 +27,10 @@ describe('website handoff endpoint', () => {
     expect(decodeURIComponent(body.url)).toMatch(/WEB-[0-9a-f]{32}/);
     expect(h.insert).toHaveBeenCalledWith(expect.objectContaining({ account_id: 'account', transcript: 'Visitor: Need help' }));
   });
+  it('is closed for a plain WhatsApp button', async () => {
+    h.widget = { account_id: 'account', allowed_domains: ['example.com'], whatsapp_number: '919876543210', mode: 'whatsapp' };
+    expect((await POST(request())).status).toBe(404);
+  });
   it('rejects unlisted origins and invalid transcripts', async () => {
     expect((await POST(request('https://evil.test'))).status).toBe(404);
     expect((await POST(request('https://example.com', [{ role: 'system', content: 'x' }]))).status).toBe(400);

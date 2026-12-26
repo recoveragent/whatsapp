@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import {
+  buildWhatsAppButtonUrl,
   buildWhatsAppUrl,
   isOriginAllowed,
   loadEnabledWidget,
@@ -58,7 +59,11 @@ export async function GET(request: Request) {
       mobile_bottom_offset: widget.mobile_bottom_offset,
       desktop_position: widget.desktop_position,
       mobile_position: widget.mobile_position,
-      whatsapp_url: buildWhatsAppUrl(widget.whatsapp_number),
+      mode: widget.mode,
+      whatsapp_url:
+        widget.mode === 'whatsapp'
+          ? buildWhatsAppButtonUrl(widget.whatsapp_number, widget.whatsapp_message)
+          : buildWhatsAppUrl(widget.whatsapp_number),
       page_rules: coercePageRules(widget.page_rules),
     },
     { headers: widgetCorsHeaders(origin) }

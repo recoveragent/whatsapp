@@ -86,7 +86,7 @@ export function Sidebar({
     const controller = new AbortController();
     fetch("/api/website-widget", { cache: "no-store", signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
-      .then((data) => setWidgetAccountId(data?.settings?.enabled === true ? accountId : null))
+      .then((data) => setWidgetAccountId(data?.settings?.enabled === true && data.settings.mode !== "whatsapp" ? accountId : null))
       .catch(() => { if (!controller.signal.aborted) setWidgetAccountId(null); });
     return () => controller.abort();
   }, [accountId, isAiAgentsEnabled]);

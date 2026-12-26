@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Check, Copy, Loader2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
@@ -21,8 +21,11 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { uploadAccountMedia } from '@/lib/storage/upload-media';
 import { DEFAULT_PAGE_RULES, type PageRules } from '@/lib/website-widget/page-rules';
 import { WidgetPageRules } from './widget-page-rules';
+import type { WidgetMode } from '@/lib/website-widget/config';
 
 interface WidgetForm {
+  mode: WidgetMode;
+  whatsapp_message: string;
   enabled: boolean;
   desktop_side_offset: number;
   desktop_bottom_offset: number;
@@ -47,6 +50,8 @@ interface WidgetForm {
 }
 
 interface WidgetSettings {
+  mode: WidgetMode;
+  whatsapp_message: string | null;
   public_key: string;
   enabled: boolean;
   desktop_side_offset: number;
@@ -73,6 +78,8 @@ interface WidgetSettings {
 }
 
 const DEFAULT_FORM: WidgetForm = {
+  mode: 'ai_chat',
+  whatsapp_message: '',
   enabled: false,
   desktop_side_offset: 20,
   desktop_bottom_offset: 20,
@@ -98,6 +105,8 @@ const DEFAULT_FORM: WidgetForm = {
 
 function toForm(settings: WidgetSettings): WidgetForm {
   return {
+    mode: settings.mode ?? 'ai_chat',
+    whatsapp_message: settings.whatsapp_message ?? '',
     enabled: settings.enabled,
     desktop_side_offset: settings.desktop_side_offset ?? 20,
     desktop_bottom_offset: settings.desktop_bottom_offset ?? 20,
@@ -123,7 +132,7 @@ function toForm(settings: WidgetSettings): WidgetForm {
 }
 
 export function WebsiteWidgetSettings() {
-  const { canEditSettings, isLeadGenBrand } = useAuth();
+  const { canEditSettings, isLeadGenBrand, isAiAgentsEnabled } = useAuth();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -159,6 +168,31 @@ export function WebsiteWidgetSettings() {
     };
   }, []);
 
+  // Offer the connected number so nobody has to retype it. Never overwrites
+  // one that is already filled in.
+  const needsNumber = !loading && !loadError && !saved?.whatsapp_number;
+  useEffect(() => {
+    if (!needsNumber) return;
+    let cancelled = false;
+    fetch('/api/whatsapp/connection', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        const number = String(payload?.display_phone_number ?? '').replace(/\D/g, '');
+        if (cancelled || !number) return;
+        setForm((current) =>
+          current.whatsapp_number ? current : { ...current, whatsapp_number: number }
+        );
+      })
+      .catch(() => { /* The field can still be typed by hand. */ });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsNumber]);
+
+  // Brands without AI agents only have the WhatsApp button.
+  const mode: WidgetMode = isAiAgentsEnabled ? form.mode : 'whatsapp';
+  const isAiChat = mode === 'ai_chat';
+
   const update = <K extends keyof WidgetForm>(key: K, value: WidgetForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
@@ -169,6 +203,8 @@ export function WebsiteWidgetSettings() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          mode,
+          whatsapp_message: form.whatsapp_message,
           enabled: form.enabled,
           desktop_side_offset: form.desktop_side_offset,
           desktop_bottom_offset: form.desktop_bottom_offset,
@@ -244,7 +280,7 @@ export function WebsiteWidgetSettings() {
     <div className="space-y-4">
       <SettingsPanelHead
         title="Website widget"
-        description="Add your trained AI agent to your website as a chat bubble."
+        description="Add a floating chat button to your website."
       />
 
       {loading ? (
@@ -262,7 +298,9 @@ export function WebsiteWidgetSettings() {
             <CardHeader>
               <CardTitle className="text-base">Settings</CardTitle>
               <CardDescription>
-                {isLeadGenBrand
+                {!isAiChat
+                  ? 'Visitors tap the button and chat with you on WhatsApp. Their messages arrive in your inbox.'
+                  : isLeadGenBrand
                   ? 'Visitors chat anonymously. The agent answers from your business knowledge and can offer a demo link included in that knowledge. Website chats can be viewed in the inbox.'
                   : 'Visitors chat anonymously, so the agent answers from your knowledge base and catalog but cannot see orders. Website chats can be viewed in the inbox.'}
               </CardDescription>
@@ -282,6 +320,26 @@ export function WebsiteWidgetSettings() {
                   onCheckedChange={(checked) => update('enabled', checked)}
                 />
               </div>
+
+              {isAiAgentsEnabled && (
+                <fieldset className="space-y-2 rounded-lg border border-border p-3">
+                  <legend className="px-1 text-sm font-medium">Button type</legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {([
+                      ['ai_chat', 'AI chat', 'Opens your AI agent on the page.'],
+                      ['whatsapp', 'WhatsApp button', 'Opens a chat with you on WhatsApp.'],
+                    ] as const).map(([value, label, hint]) => (
+                      <label key={value} className={`flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm ${mode === value ? 'border-primary bg-primary/10' : 'border-border'} ${disabled ? 'cursor-default opacity-60' : ''}`}>
+                        <input type="radio" name="widget-mode" className="mt-1" value={value} checked={mode === value} disabled={disabled} onChange={() => update('mode', value)} />
+                        <span>
+                          <span className="block font-medium">{label}</span>
+                          <span className="block text-xs text-muted-foreground">{hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
 
               <fieldset className="space-y-3 rounded-lg border border-border p-3">
                 <legend className="px-1 text-sm font-medium">Chat bubble position</legend>
@@ -328,7 +386,7 @@ export function WebsiteWidgetSettings() {
                 onChange={(rules) => update('page_rules', rules)}
               />
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              {isAiChat && <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="widget-title">Assistant name</Label>
                   <Input
@@ -363,10 +421,10 @@ export function WebsiteWidgetSettings() {
                     />
                   </div>
                 </div>
-              </div>
+              </div>}
 
               <div className="space-y-2">
-                <Label htmlFor="widget-avatar">Assistant profile photo</Label>
+                <Label htmlFor="widget-avatar">{isAiChat ? 'Assistant profile photo' : 'Greeting photo'}</Label>
                 <div className="flex items-center gap-3">
                   {form.avatar_url && <img src={form.avatar_url} alt="Assistant profile" className="size-12 rounded-full object-cover" />}
                   <Input id="widget-avatar" type="file" accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={(event) => { void uploadPhoto(event.target.files?.[0]); event.target.value = ''; }} />
@@ -379,7 +437,7 @@ export function WebsiteWidgetSettings() {
                 {form.launcher_greeting_enabled && <><div className="space-y-1.5"><Label htmlFor="launcher-greeting-text">Launcher greeting text</Label><Input id="launcher-greeting-text" maxLength={120} value={form.launcher_greeting_text} disabled={disabled} onChange={(event) => update('launcher_greeting_text', event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor="launcher-greeting-delay">Show after (seconds)</Label><Input id="launcher-greeting-delay" type="number" min={0} max={300} value={form.launcher_greeting_delay} disabled={disabled} onChange={(event) => update('launcher_greeting_delay', event.target.valueAsNumber)} /></div></>}
                 <fieldset className="space-y-2"><legend className="text-sm font-medium">Launcher indicator</legend><div className="flex gap-4">{(['dot', 'number'] as const).map((value) => <label key={value} className="flex items-center gap-2 text-sm"><input type="radio" name="launcher-indicator" value={value} checked={form.launcher_indicator === value} disabled={disabled} onChange={() => update('launcher_indicator', value)} />{value === 'dot' ? 'Green dot' : 'Number 1'}</label>)}</div></fieldset>
               </div>
-              <div className="space-y-2">
+              {isAiChat && <div className="space-y-2">
                 <Label>Suggested questions</Label>
                 <p className="text-xs text-muted-foreground">Optional. Add up to 5 conversation starters.</p>
                 {form.suggested_questions.map((question, index) => <div className="flex gap-2" key={index}>
@@ -387,14 +445,14 @@ export function WebsiteWidgetSettings() {
                   <Button type="button" variant="outline" disabled={disabled} onClick={() => update('suggested_questions', form.suggested_questions.filter((_, i) => i !== index))}>Remove</Button>
                 </div>)}
                 <Button type="button" variant="outline" size="sm" disabled={disabled || form.suggested_questions.length >= 5} onClick={() => update('suggested_questions', [...form.suggested_questions, ''])}>Add question</Button>
-              </div>
+              </div>}
               <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3" aria-label="Widget preview">
                 <p className="text-sm font-medium">Widget preview</p>
                 <div className="flex max-w-sm flex-col items-end gap-2 rounded-xl bg-muted/50 p-4" aria-label="Launcher preview">
                   {form.launcher_greeting_enabled && <div className="flex max-w-full items-center gap-3 rounded-2xl bg-background px-3 py-2 shadow-md">{form.avatar_url ? <img src={form.avatar_url} alt="" className="size-12 shrink-0 rounded-full object-cover" /> : <span className="grid size-12 shrink-0 place-items-center rounded-full bg-muted text-lg">✦</span>}<span className="break-words text-sm">{form.launcher_greeting_text}</span></div>}
-                  {(() => { const accent = /^#[0-9a-f]{6}$/i.test(form.accent_color) ? form.accent_color : '#128C7E'; return <div className="relative grid size-[62px] place-items-center rounded-full text-white ring-1 ring-inset ring-white/30" style={{ background: `radial-gradient(120% 120% at 30% 15%, color-mix(in srgb, ${accent} 70%, #fff) 0%, ${accent} 45%, color-mix(in srgb, ${accent} 78%, #000) 100%)`, boxShadow: `0 12px 30px -6px color-mix(in srgb, ${accent} 60%, transparent), 0 4px 12px rgba(15,23,42,.18), inset 0 1px 0 rgba(255,255,255,.35)` }}><svg viewBox="0 0 24 24" aria-hidden="true" className="size-7" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinejoin="round"><path d="M12 3.75c-4.83 0-8.75 3.36-8.75 7.5 0 2.13 1.04 4.05 2.71 5.42-.2 1.33-.82 2.5-1.71 3.43 1.86.1 3.55-.5 4.86-1.44.92.24 1.89.36 2.89.36 4.83 0 8.75-3.36 8.75-7.5S16.83 3.75 12 3.75z" />{[8, 12, 16].map((cx) => <circle key={cx} cx={cx} cy={11.25} r={1.25} fill="currentColor" stroke="none" />)}</svg>{form.launcher_indicator === 'number' ? <span className="absolute -right-0.5 -top-0.5 grid size-5 place-items-center rounded-full border-2 border-white bg-red-500 text-[11px] font-bold text-white">1</span> : <span className="absolute right-0.5 top-0.5 size-4 rounded-full border-2 border-white bg-green-500" />}</div>; })()}
+                  {(() => { const accent = /^#[0-9a-f]{6}$/i.test(form.accent_color) ? form.accent_color : '#128C7E'; const badge = form.launcher_indicator === 'number' ? <span className="absolute -right-0.5 -top-0.5 grid size-5 place-items-center rounded-full border-2 border-white bg-red-500 text-[11px] font-bold text-white">1</span> : <span className="absolute right-0.5 top-0.5 size-4 rounded-full border-2 border-white bg-green-500" />; if (!isAiChat) return <div className="relative grid size-[62px] place-items-center rounded-full bg-[#25D366] text-white shadow-lg" role="img" aria-label="WhatsApp button"><MessageCircle className="size-8" aria-hidden="true" />{badge}</div>; return <div className="relative grid size-[62px] place-items-center rounded-full text-white ring-1 ring-inset ring-white/30" style={{ background: `radial-gradient(120% 120% at 30% 15%, color-mix(in srgb, ${accent} 70%, #fff) 0%, ${accent} 45%, color-mix(in srgb, ${accent} 78%, #000) 100%)`, boxShadow: `0 12px 30px -6px color-mix(in srgb, ${accent} 60%, transparent), 0 4px 12px rgba(15,23,42,.18), inset 0 1px 0 rgba(255,255,255,.35)` }}><svg viewBox="0 0 24 24" aria-hidden="true" className="size-7" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinejoin="round"><path d="M12 3.75c-4.83 0-8.75 3.36-8.75 7.5 0 2.13 1.04 4.05 2.71 5.42-.2 1.33-.82 2.5-1.71 3.43 1.86.1 3.55-.5 4.86-1.44.92.24 1.89.36 2.89.36 4.83 0 8.75-3.36 8.75-7.5S16.83 3.75 12 3.75z" />{[8, 12, 16].map((cx) => <circle key={cx} cx={cx} cy={11.25} r={1.25} fill="currentColor" stroke="none" />)}</svg>{badge}</div>; })()}
                 </div>
-                <div className="max-w-sm overflow-hidden rounded-xl border border-border bg-background shadow-sm">
+                {isAiChat && <div className="max-w-sm overflow-hidden rounded-xl border border-border bg-background shadow-sm">
                   <div className="flex items-center gap-2 border-b border-border px-3 py-2">
                     {form.avatar_url ? <img src={form.avatar_url} alt="" className="size-9 rounded-full object-cover" /> : <span className="grid size-9 place-items-center rounded-full bg-muted text-lg">✦</span>}
                     <div><p className="text-sm font-medium">{form.title || 'Chat with us'}</p><p className="text-xs text-muted-foreground">Your virtual assistant</p></div>
@@ -404,15 +462,15 @@ export function WebsiteWidgetSettings() {
                     {form.suggested_questions.filter(Boolean).map((question, index) => <div key={index} className="rounded-lg border border-border px-3 py-2 text-xs">{question}</div>)}
                     <div className="flex items-center gap-2 pt-1"><span className="flex-1 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">Ask me anything...</span><span className="size-8 rounded-lg" style={{ backgroundColor: /^#[0-9a-f]{6}$/i.test(form.accent_color) ? form.accent_color : '#128C7E' }} /></div>
                   </div>
-                </div>
+                </div>}
               </div>
 
-              <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-3">
+              {isAiChat && <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-3">
                 <div className="space-y-1"><Label htmlFor="widget-whatsapp-link">Show WhatsApp link</Label><p className="text-xs text-muted-foreground">Show the WhatsApp link at the bottom of the chat.</p></div>
                 <Switch id="widget-whatsapp-link" checked={form.show_whatsapp_link} disabled={disabled} onCheckedChange={(checked) => update('show_whatsapp_link', checked)} />
-              </div>
+              </div>}
 
-              <div className="space-y-1.5">
+              {isAiChat ? <div className="space-y-1.5">
                 <Label htmlFor="widget-greeting">Greeting</Label>
                 <Textarea
                   id="widget-greeting"
@@ -422,7 +480,21 @@ export function WebsiteWidgetSettings() {
                   disabled={disabled}
                   onChange={(event) => update('greeting', event.target.value)}
                 />
-              </div>
+              </div> : <div className="space-y-1.5">
+                <Label htmlFor="widget-whatsapp-message">Pre-filled message</Label>
+                <Textarea
+                  id="widget-whatsapp-message"
+                  rows={2}
+                  maxLength={300}
+                  value={form.whatsapp_message}
+                  disabled={disabled}
+                  placeholder="Hi, I have a question from your website."
+                  onChange={(event) => update('whatsapp_message', event.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Already typed in the visitor&apos;s WhatsApp when the chat opens.
+                </p>
+              </div>}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -439,10 +511,10 @@ export function WebsiteWidgetSettings() {
                   />
                   <p className="text-xs text-muted-foreground">
                     Required when the widget is enabled. Use the number connected
-                    to this account so website handoffs reach your inbox.
+                    to this account so website chats reach your inbox.
                   </p>
                 </div>
-                <div className="space-y-1.5">
+                {isAiChat && <div className="space-y-1.5">
                   <Label htmlFor="widget-limit">Daily reply limit</Label>
                   <Input
                     id="widget-limit"
@@ -464,7 +536,7 @@ export function WebsiteWidgetSettings() {
                       ? ` ${saved.replies_used_today} used today.`
                       : ''}
                   </p>
-                </div>
+                </div>}
               </div>
 
               {canEditSettings ? (
