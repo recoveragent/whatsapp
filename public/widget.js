@@ -1,5 +1,6 @@
 /*
- * Website chat widget. Embedded on merchants' sites with:
+ * Website chat widget, or a plain WhatsApp floating button, depending on the
+ * brand's settings. Embedded on merchants' sites with:
  *   <script src="https://<app>/widget.js" data-key="wgt_..." async></script>
  *
  * Plain JavaScript with no dependencies, because it runs on other people's
@@ -88,7 +89,7 @@
     if (!refs.host) return;
     lastCheckedUrl = window.location.href;
     var allowed = pageRulesAllow(config.page_rules, lastCheckedUrl);
-    if (!allowed && refs.panel.classList.contains('open')) return;
+    if (!allowed && refs.panel && refs.panel.classList.contains('open')) return;
     refs.host.style.setProperty('display', allowed ? 'block' : 'none', 'important');
     if (!allowed) {
       clearTimeout(greetingTimer);
@@ -681,7 +682,8 @@
     return (r * 299 + g * 587 + b * 114) / 1000 > 190 ? '#111111' : '#ffffff';
   }
 
-  function mount() {
+  /** The host element, shadow root and positioned container both buttons use. */
+  function createShell() {
     // Not a div: everything lives in the shadow root, so the host matches
     // :empty, and Shopify themes commonly ship `div:empty { display: none }`.
     var host = el('chat-widget-host');
@@ -705,20 +707,16 @@
     root.style.setProperty('--chat-primary-contrast', launcherContrast(config.accent_color));
     root.style.setProperty('--accent', config.accent_color);
     root.style.setProperty('--on-accent', contrastColor(config.accent_color));
+    return { host: host, shadow: shadow, root: root };
+  }
 
-    var launcher = el('button', 'launcher');
-    launcher.type = 'button';
-    launcher.setAttribute('aria-label', 'Open chat');
-    launcher.setAttribute('aria-expanded', 'false');
-    launcher.appendChild(launcherIcon());
+  function launcherIndicator() {
     var indicator = el('span', 'launcher-indicator', config.launcher_indicator === 'number' ? '1' : '');
     indicator.setAttribute('aria-hidden', 'true');
-    launcher.appendChild(indicator);
+    return indicator;
+  }
 
-    var launcherGreeting = el('button', 'launcher-greeting');
-    launcherGreeting.type = 'button';
-    launcherGreeting.hidden = true;
-    launcherGreeting.setAttribute('aria-label', 'Open chat');
+  function fillLauncherGreeting(node) {
     var greetingAvatar = el('span', 'launcher-greeting-avatar', '\u2726');
     var greetingAvatarUrl = config.avatar_url && httpsUrl(config.avatar_url);
     if (greetingAvatarUrl) {
@@ -728,8 +726,90 @@
       greetingImage.addEventListener('error', function () { greetingImage.remove(); });
       greetingAvatar.appendChild(greetingImage);
     }
-    launcherGreeting.appendChild(greetingAvatar);
-    launcherGreeting.appendChild(el('span', 'launcher-greeting-text', config.launcher_greeting_text || 'Hi! How can I help?'));
+    node.appendChild(greetingAvatar);
+    node.appendChild(el('span', 'launcher-greeting-text', config.launcher_greeting_text || 'Hi! How can I help?'));
+  }
+
+  function scheduleLauncherGreeting(host, launcherGreeting) {
+    if (!config.launcher_greeting_enabled) return;
+    var scheduleGreeting = function () {
+      if (greetingCancelled) return;
+      var delay = Math.max(0, Math.min(300, Number(config.launcher_greeting_delay) || 0)) * 1000;
+      var navigation = window.performance && window.performance.getEntriesByType && window.performance.getEntriesByType('navigation')[0];
+      var elapsed = navigation && navigation.loadEventEnd ? Math.max(0, window.performance.now() - navigation.loadEventEnd) : 0;
+      if (elapsed >= delay + 5000) return;
+      greetingTimer = setTimeout(function () {
+        if (greetingCancelled || host.style.display === 'none') return;
+        launcherGreeting.hidden = false;
+        greetingHideTimer = setTimeout(function () { launcherGreeting.hidden = true; }, 5000);
+      }, Math.max(0, delay - elapsed));
+    };
+    if (document.readyState === 'complete') scheduleGreeting();
+    else window.addEventListener('load', scheduleGreeting, { once: true });
+  }
+
+  /** WhatsApp mode: two real links, no chat panel and no further requests. */
+  function mountWhatsAppButton() {
+    var url = config.whatsapp_url && httpsUrl(config.whatsapp_url);
+    if (!url || new URL(url).hostname !== 'wa.me') return;
+    var shell = createShell();
+    var root = shell.root;
+    // WhatsApp's own green, whatever colour the AI chat was given.
+    root.style.setProperty('--chat-primary', '#25D366');
+    root.style.setProperty('--chat-primary-contrast', '#ffffff');
+    root.style.setProperty('--accent', '#128C7E');
+
+    var launcher = externalLink(url, 'launcher');
+    launcher.setAttribute('aria-label', 'Chat with us on WhatsApp');
+    var glyph = icon(WHATSAPP_ICON);
+    glyph.setAttribute('class', 'whatsapp-icon');
+    launcher.appendChild(glyph);
+    launcher.appendChild(launcherIndicator());
+
+    var launcherGreeting = externalLink(url, 'launcher-greeting');
+    launcherGreeting.hidden = true;
+    fillLauncherGreeting(launcherGreeting);
+
+    var dismissGreeting = function () {
+      greetingCancelled = true;
+      clearTimeout(greetingTimer);
+      clearTimeout(greetingHideTimer);
+      // Deferred so the clicked link is still shown while the browser opens it.
+      setTimeout(function () { launcherGreeting.hidden = true; }, 0);
+    };
+    launcher.addEventListener('click', dismissGreeting);
+    launcherGreeting.addEventListener('click', dismissGreeting);
+
+    root.appendChild(launcher);
+    root.appendChild(launcherGreeting);
+    shell.shadow.appendChild(root);
+    document.body.appendChild(shell.host);
+
+    refs = { host: shell.host, launcherGreeting: launcherGreeting };
+    applyPageRules();
+    watchNavigation();
+    scheduleLauncherGreeting(shell.host, launcherGreeting);
+  }
+
+  function mount() {
+    if (config.mode === 'whatsapp') return mountWhatsAppButton();
+    var shell = createShell();
+    var host = shell.host;
+    var shadow = shell.shadow;
+    var root = shell.root;
+
+    var launcher = el('button', 'launcher');
+    launcher.type = 'button';
+    launcher.setAttribute('aria-label', 'Open chat');
+    launcher.setAttribute('aria-expanded', 'false');
+    launcher.appendChild(launcherIcon());
+    launcher.appendChild(launcherIndicator());
+
+    var launcherGreeting = el('button', 'launcher-greeting');
+    launcherGreeting.type = 'button';
+    launcherGreeting.hidden = true;
+    launcherGreeting.setAttribute('aria-label', 'Open chat');
+    fillLauncherGreeting(launcherGreeting);
     launcherGreeting.addEventListener('click', function () { setOpen(true); });
     launcher.addEventListener('click', function () {
       setOpen(true);
@@ -889,22 +969,7 @@
     render();
     applyPageRules();
     watchNavigation();
-    if (config.launcher_greeting_enabled) {
-      var scheduleGreeting = function () {
-        if (greetingCancelled) return;
-        var delay = Math.max(0, Math.min(300, Number(config.launcher_greeting_delay) || 0)) * 1000;
-        var navigation = window.performance && window.performance.getEntriesByType && window.performance.getEntriesByType('navigation')[0];
-        var elapsed = navigation && navigation.loadEventEnd ? Math.max(0, window.performance.now() - navigation.loadEventEnd) : 0;
-        if (elapsed >= delay + 5000) return;
-        greetingTimer = setTimeout(function () {
-          if (greetingCancelled || host.style.display === 'none') return;
-          launcherGreeting.hidden = false;
-          greetingHideTimer = setTimeout(function () { launcherGreeting.hidden = true; }, 5000);
-        }, Math.max(0, delay - elapsed));
-      };
-      if (document.readyState === 'complete') scheduleGreeting();
-      else window.addEventListener('load', scheduleGreeting, { once: true });
-    }
+    scheduleLauncherGreeting(host, launcherGreeting);
   }
 
   var CHAT_ICON =
@@ -912,6 +977,8 @@
   var CLOSE_ICON =
     'M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z';
   var SEND_ICON = 'M3 20.5v-6.2l12-2.3-12-2.3V3.5L22 12z';
+  var WHATSAPP_ICON =
+    'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z';
 
   var CSS = [
     ':host{all:initial;--chat-background:#f7f8f7;--chat-surface:#fff;--chat-text:#1f2328;--chat-text-muted:#5b6470;--chat-border:#e3e9e6;--chat-radius:24px}',
@@ -1043,6 +1110,9 @@
     '@keyframes launcher-ping{0%{opacity:.7;transform:scale(1)}75%,100%{opacity:0;transform:scale(2.1)}}',
     '@keyframes launcher-dots{0%,100%{transform:translateY(0)}40%{transform:translateY(-1.5px)}}',
     '.launcher-dot{transform-box:fill-box;transform-origin:center}',
+    'a.launcher,a.launcher-greeting{text-decoration:none}',
+    'a.launcher:focus-visible,a.launcher-greeting:focus-visible{outline:2px solid var(--accent);outline-offset:3px}',
+    '.launcher .whatsapp-icon{width:32px;height:32px}',
     '@media (prefers-reduced-motion:reduce){.launcher,.launcher:after,.launcher-indicator:after,.launcher .launcher-icon,.launcher-dot{animation:none!important;transition:none}.launcher:hover,.launcher:hover .launcher-icon{transform:none}}',
   ].join('');
 

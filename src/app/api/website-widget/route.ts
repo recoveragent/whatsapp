@@ -1,8 +1,16 @@
 import { NextResponse } from 'next/server';
-import { requireAiAgentsAccount, toErrorResponse } from '@/lib/auth/account';
+import {
+  ForbiddenError,
+  getCurrentAccount,
+  requireRole,
+  toErrorResponse,
+} from '@/lib/auth/account';
+import { fetchAccountWithCategory } from '@/lib/auth/brand-accounts';
 import {
   normalizeWidgetDomain,
   WIDGET_MAX_DOMAINS,
+  WIDGET_MAX_WHATSAPP_MESSAGE_CHARS,
+  type WidgetMode,
 } from '@/lib/website-widget/config';
 import {
   coercePageRules,
@@ -11,7 +19,7 @@ import {
 } from '@/lib/website-widget/page-rules';
 
 const SETTINGS_COLUMNS =
-  'public_key, enabled, desktop_side_offset, desktop_bottom_offset, mobile_side_offset, mobile_bottom_offset, desktop_position, mobile_position, allowed_domains, title, greeting, launcher_greeting_enabled, launcher_greeting_text, launcher_greeting_delay, launcher_indicator, avatar_url, show_whatsapp_link, suggested_questions, accent_color, whatsapp_number, daily_reply_limit, page_rules, replies_today, replies_day';
+  'public_key, enabled, desktop_side_offset, desktop_bottom_offset, mobile_side_offset, mobile_bottom_offset, desktop_position, mobile_position, allowed_domains, title, greeting, launcher_greeting_enabled, launcher_greeting_text, launcher_greeting_delay, launcher_indicator, avatar_url, show_whatsapp_link, suggested_questions, accent_color, whatsapp_number, daily_reply_limit, page_rules, mode, whatsapp_message, replies_today, replies_day';
 
 interface SettingsRow {
   public_key: string;
@@ -36,6 +44,8 @@ interface SettingsRow {
   whatsapp_number: string | null;
   daily_reply_limit: number;
   page_rules: PageRules;
+  mode: WidgetMode;
+  whatsapp_message: string | null;
   replies_today: number;
   replies_day: string | null;
 }
@@ -53,7 +63,7 @@ const invalid = (error: string) =>
 /** GET /api/website-widget — `settings` is null until first saved. */
 export async function GET() {
   try {
-    const { supabase, accountId } = await requireAiAgentsAccount();
+    const { supabase, accountId } = await getCurrentAccount();
     const { data, error } = await supabase
       .from('website_widget_config')
       .select(SETTINGS_COLUMNS)
@@ -72,14 +82,28 @@ export async function GET() {
   }
 }
 
-/** PATCH /api/website-widget (admin+) — saves the whole form. */
+/**
+ * PATCH /api/website-widget (admin+) — saves the whole form. Every brand may
+ * use the WhatsApp button; the AI chat needs AI agents enabled.
+ */
 export async function PATCH(request: Request) {
   try {
-    const { supabase, accountId } = await requireAiAgentsAccount('admin');
+    const { supabase, accountId } = await requireRole('admin');
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') return invalid('Invalid request');
 
     if (typeof body.enabled !== 'boolean') return invalid('Invalid request');
+    const mode = body.mode ?? 'ai_chat';
+    if (mode !== 'ai_chat' && mode !== 'whatsapp') return invalid('Invalid button type');
+    if (mode === 'ai_chat') {
+      const account = await fetchAccountWithCategory(supabase, accountId);
+      if (!account?.ai_agents_enabled)
+        throw new ForbiddenError('AI agents are not enabled for this brand');
+    }
+    const whatsappMessage =
+      typeof body.whatsapp_message === 'string' ? body.whatsapp_message.trim() : '';
+    if (whatsappMessage.length > WIDGET_MAX_WHATSAPP_MESSAGE_CHARS)
+      return invalid(`Pre-filled message must be at most ${WIDGET_MAX_WHATSAPP_MESSAGE_CHARS} characters`);
     const desktopPosition = body.desktop_position ?? 'right';
     const mobilePosition = body.mobile_position ?? 'right';
     if (!['left', 'right'].includes(desktopPosition) || !['left', 'right'].includes(mobilePosition))
@@ -179,6 +203,8 @@ export async function PATCH(request: Request) {
           whatsapp_number: whatsapp || null,
           daily_reply_limit: limit,
           page_rules: pageRules,
+          mode,
+          whatsapp_message: whatsappMessage || null,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'account_id' }

@@ -71,6 +71,9 @@ export async function POST(request: Request) {
     RATE_LIMITS.widgetVisitor
   );
   if (!visitorLimit.success) return fail(429, 'slow_down');
+  // A plain WhatsApp button never spends the brand's AI key. A chat left open
+  // from before the switch still gets the WhatsApp link with this.
+  if (widget.mode === 'whatsapp') return fail(503, 'unavailable');
 
   const raw = await request.text().catch(() => '');
   if (raw.length > MAX_BODY_BYTES) return fail(413, 'too_large');

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ShopifyCatalogProduct } from '@/lib/shopify/product-store';
 import {
+  buildWhatsAppButtonUrl,
   buildWhatsAppUrl,
   isOriginAllowed,
   normalizeWidgetDomain,
@@ -110,6 +111,21 @@ describe('handoff', () => {
     expect(whatsapp).toContain('WhatsApp');
     expect(whatsapp).not.toMatch(/reply here/i);
     expect(widgetHandoffText('', null)).toContain('contact the store');
+  });
+});
+
+describe('buildWhatsAppButtonUrl', () => {
+  it("opens with the brand's own message", () => {
+    expect(buildWhatsAppButtonUrl('919876543210', ' Hi & hello ')).toBe(
+      'https://wa.me/919876543210?text=Hi%20%26%20hello'
+    );
+  });
+
+  it('falls back to the default line, and has no link without a number', () => {
+    expect(buildWhatsAppButtonUrl('919876543210', null)).toBe(
+      buildWhatsAppUrl('919876543210')
+    );
+    expect(buildWhatsAppButtonUrl(null, 'Hi')).toBeNull();
   });
 });
 

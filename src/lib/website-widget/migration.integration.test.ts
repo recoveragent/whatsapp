@@ -37,6 +37,9 @@ beforeAll(async () => {
     INSERT INTO public.accounts VALUES ('${own}'), ('${foreign}');
   `);
   await db.exec(migration);
+  await db.exec(
+    readFileSync(resolve('supabase/migrations/20261226120000_widget_whatsapp_button.sql'), 'utf8')
+  );
 }, 60_000);
 
 beforeEach(async () => {
@@ -120,6 +123,17 @@ describe('website widget migration', () => {
       `UPDATE public.website_widget_config SET title = 'x' RETURNING account_id`
     );
     expect(admin.rows).toEqual([{ account_id: own }]);
+  });
+
+  it('keeps existing widgets as AI chat and limits the new fields', async () => {
+    const { rows } = await db.query<{ mode: string }>('SELECT mode FROM public.website_widget_config');
+    expect(rows.map((row) => row.mode)).toEqual(['ai_chat', 'ai_chat']);
+    await expect(
+      db.exec(`UPDATE public.website_widget_config SET mode = 'popup'`)
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      db.exec(`UPDATE public.website_widget_config SET whatsapp_message = repeat('x', 301)`)
+    ).rejects.toThrow(/check constraint/);
   });
 
   it('rejects values the widget could not render safely', async () => {

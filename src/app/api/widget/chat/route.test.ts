@@ -231,3 +231,14 @@ describe('OPTIONS /api/widget/chat', () => {
     expect(res.headers.get('Access-Control-Allow-Credentials')).toBeNull();
   });
 });
+
+describe('a plain WhatsApp button', () => {
+  it('spends no AI reply and still hands over the link', async () => {
+    h.widget = { ...h.widget, mode: 'whatsapp', whatsapp_number: '919876543210' };
+    const response = await POST(request());
+    expect(response.status).toBe(503);
+    expect((await response.json()).whatsapp_url).toContain('wa.me/919876543210');
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.generateAgentReply).not.toHaveBeenCalled();
+  });
+});

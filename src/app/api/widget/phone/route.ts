@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     return new Response(null, { status: 404 });
   const db = supabaseAdmin();
   const widget = await loadEnabledWidget(db, new URL(request.url).searchParams.get('key'));
-  if (!widget || !origin || !isOriginAllowed(origin, widget.allowed_domains))
+  if (!widget || !origin || !isOriginAllowed(origin, widget.allowed_domains) || widget.mode === 'whatsapp')
     return new Response(null, { status: 404 });
   const headers = widgetCorsHeaders(origin);
   const raw = await request.text().catch(() => '');
