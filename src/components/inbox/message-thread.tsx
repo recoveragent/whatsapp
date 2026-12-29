@@ -1030,6 +1030,23 @@ export function MessageThread({
     };
   }, [isShopifyBrand, accountId]);
 
+  // The sent bubble arrives through the realtime subscription.
+  const handleSendCatalog = useCallback(async () => {
+    if (!conversation) return;
+    try {
+      const res = await fetch(
+        `/api/inbox/conversations/${conversation.id}/send-catalog`,
+        { method: 'POST' },
+      );
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
+      toast.success('Catalog sent');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to send catalog: ${reason}`);
+    }
+  }, [conversation]);
+
   const handleSendProduct = useCallback(
     async (product: ShopifyProductOption) => {
       if (!conversation) return;
@@ -1856,6 +1873,7 @@ export function MessageThread({
         onOpenFlows={handleOpenFlows}
         onOpenProducts={handleOpenProducts}
         showProductPicker={Boolean(sellOnWhatsAppConfig?.connected)}
+        onSendCatalog={() => void handleSendCatalog()}
         onPrivateNoteSaved={handlePrivateNoteSaved}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}

@@ -86,6 +86,17 @@ export interface SendListNodeConfig {
  * the builder forms, engine cases, and add-menu entries for no
  * meaningful behavioural difference.
  */
+export interface SendCatalogNodeConfig {
+  /** catalog: the whole catalog. products: chosen items (1 card, 2–30 list). */
+  mode: "catalog" | "products";
+  body_text: string;
+  /** Product lists only. */
+  header_text?: string;
+  footer_text?: string;
+  products?: Array<{ shopify_variant_id: string | number; title?: string }>;
+  next_node_key: string;
+}
+
 export interface SendProductNodeConfig {
   /**
    * fixed: products picked at design time. collection: products pulled from
@@ -442,6 +453,7 @@ export type FlowNodeConfig =
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
   | { node_type: "send_product"; config: SendProductNodeConfig }
+  | { node_type: "send_catalog"; config: SendCatalogNodeConfig }
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "send_address"; config: SendAddressNodeConfig }
   | { node_type: "send_flow"; config: SendFlowNodeConfig }

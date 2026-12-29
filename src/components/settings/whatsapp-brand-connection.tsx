@@ -14,6 +14,7 @@ import {
   type WhatsAppConnectMode,
 } from '@/lib/whatsapp/connect-mode';
 import { SettingsPanelHead } from './settings-panel-head';
+import { CatalogSettings } from './catalog-settings';
 import { DirectSendSettings } from './direct-send-settings';
 import { WhatsAppConfig } from './whatsapp-config';
 import { WhatsAppEmbeddedSignupPanel } from './whatsapp-embedded-signup-panel';
@@ -238,6 +239,7 @@ export function WhatsAppBrandConnection() {
             </AlertDescription>
           </Alert>
           {configured && <DirectSendSettings canEdit={Boolean(accountCtx?.canEditSettings)} />}
+          {configured && <CatalogSettings canEdit={Boolean(accountCtx?.canEditSettings)} />}
         </div>
       </section>
     );
@@ -370,6 +372,8 @@ export function WhatsAppBrandConnection() {
         </Alert>
 
         {configured && <DirectSendSettings canEdit={canEditSettings} />}
+
+        {configured && <CatalogSettings canEdit={canEditSettings} />}
 
         {configured && (
           <Card>

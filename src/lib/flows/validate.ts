@@ -1,3 +1,4 @@
+import { CATALOG_LIMITS } from "@/lib/whatsapp/catalog-message";
 import {
   isMediaFallbackUrl,
   MEDIA_FALLBACK_MESSAGE,
@@ -1398,6 +1399,47 @@ function validateNode(
       break;
     }
 
+    case "send_catalog": {
+      const cfg = node.config as {
+        mode?: string;
+        body_text?: string;
+        header_text?: string;
+        footer_text?: string;
+        products?: unknown[];
+        next_node_key?: string;
+      };
+      const error = (field: string, message: string) =>
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field,
+          message,
+        });
+      if (!cfg.body_text?.trim()) {
+        error("body_text", "Catalog messages need message text.");
+      } else if (cfg.body_text.length > CATALOG_LIMITS.body) {
+        error("body_text", `Message text is over ${CATALOG_LIMITS.body} characters.`);
+      }
+      if ((cfg.footer_text?.length ?? 0) > CATALOG_LIMITS.footer) {
+        error("footer_text", `Footer is over ${CATALOG_LIMITS.footer} characters.`);
+      }
+      if ((cfg.header_text?.length ?? 0) > CATALOG_LIMITS.header) {
+        error("header_text", `Header is over ${CATALOG_LIMITS.header} characters.`);
+      }
+      if (cfg.mode === "products") {
+        const count = cfg.products?.length ?? 0;
+        if (count === 0) error("products", "Choose at least one product.");
+        if (count > CATALOG_LIMITS.products) {
+          error("products", `Choose at most ${CATALOG_LIMITS.products} products.`);
+        }
+      }
+      if (!cfg.next_node_key) {
+        error("next_node_key", "Choose the step that follows.");
+      }
+      break;
+    }
+
     case "send_address": {
       const cfg = node.config as {
         body_text?: string;
@@ -1965,6 +2007,7 @@ function outgoingReplyEdges(node: NodeInput): string[] {
     case "send_message":
     case "send_media":
     case "send_product":
+    case "send_catalog":
     case "wait":
     case "send_webhook":
     case "http_fetch":

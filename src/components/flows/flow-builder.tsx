@@ -459,6 +459,7 @@ function AddNodeButton({ onAdd, t }: { onAdd: (type: NodeType) => void; t: Retur
     'send_list',
     'send_media',
     'send_product',
+    'send_catalog',
     'recover_checkout',
     'collect_payment',
     'send_template',

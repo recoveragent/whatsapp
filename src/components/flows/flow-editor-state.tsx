@@ -33,6 +33,7 @@
  * implicit-delete affordance that's easier to trip accidentally.
  */
 
+import { DEFAULT_CATALOG_BODY } from "@/lib/whatsapp/catalog-message";
 import { buttonRoutesFromConfig } from "@/lib/flows/template-response-trigger";
 import {
   createContext,
@@ -214,6 +215,15 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         product_title: "",
         variant_id_var: "shopify_variant_id",
         quantity: 1,
+        next_node_key: "",
+      };
+    case "send_catalog":
+      return {
+        mode: "catalog",
+        body_text: DEFAULT_CATALOG_BODY,
+        header_text: "",
+        footer_text: "",
+        products: [],
         next_node_key: "",
       };
     case "collect_input":

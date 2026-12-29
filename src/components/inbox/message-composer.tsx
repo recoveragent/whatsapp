@@ -175,6 +175,7 @@ interface MessageComposerProps {
   onOpenTemplates: () => void;
   onOpenFlows: () => void;
   onOpenProducts?: () => void;
+  onSendCatalog?: () => void;
   showProductPicker?: boolean;
   onPrivateNoteSaved?: (note: ConversationPrivateNote) => void;
   replyTo?: ReplyDraft | null;
@@ -214,6 +215,7 @@ export function MessageComposer({
   onOpenTemplates,
   onOpenFlows,
   onOpenProducts,
+  onSendCatalog,
   showProductPicker = false,
   onPrivateNoteSaved,
   replyTo,
@@ -1267,6 +1269,15 @@ export function MessageComposer({
                 >
                   <ShoppingBag className="mr-2 h-4 w-4" />
                       {t('sendProduct')}
+                </DropdownMenuItem>
+              ) : null}
+              {showProductPicker && onSendCatalog ? (
+                <DropdownMenuItem
+                  disabled={readOnly || sessionExpired || directSend}
+                  onClick={onSendCatalog}
+                >
+                  <ShoppingBag className="mr-2 h-4 w-4" />
+                  {t('sendCatalog')}
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem

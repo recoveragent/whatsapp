@@ -216,6 +216,7 @@
       "moreActions": "More",
       "startFlow": "Start flow",
       "sendProduct": "Send product",
+      "sendCatalog": "Send catalog",
       "interactiveMessage": "Interactive message",
       "quickReplies": "Quick replies",
       "quickRepliesNoMatch": "No quick replies match this title.",

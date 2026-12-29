@@ -1412,6 +1412,7 @@ const ADD_NODE_TYPES: NodeType[] = [
   'send_list',
   'send_media',
   'send_product',
+  'send_catalog',
   'send_template',
   'collect_input',
   'send_address',

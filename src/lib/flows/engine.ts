@@ -46,6 +46,7 @@ import { releaseCheckoutPayment } from "@/lib/payments/release-checkout-payment"
 
 import { createHash } from "node:crypto";
 import { sendProductNode } from "@/lib/shopify/send-product-node";
+import { sendCatalog } from "@/lib/whatsapp/send-catalog";
 import { supabaseAdmin } from "./admin-client";
 import { compareCondition } from "./conditions";
 import { createConditionEvaluator } from "./condition-runtime";
@@ -79,6 +80,7 @@ import {
   type SendButtonsNodeConfig,
   type SendListNodeConfig,
   type SendMediaNodeConfig,
+  type SendCatalogNodeConfig,
   type SendProductNodeConfig,
   type SendMessageNodeConfig,
   type SetTagNodeConfig,
@@ -244,6 +246,7 @@ export function isAutoAdvancing(node_type: string): boolean {
     node_type === "send_message" ||
     node_type === "send_media" ||
     node_type === "send_product" ||
+    node_type === "send_catalog" ||
     node_type === "recover_checkout" ||
     node_type === "condition" ||
     node_type === "switch" ||
@@ -1017,6 +1020,42 @@ async function advanceFromNodeKey(
           detail: err instanceof Error ? err.message : String(err),
         });
         await endRun(db, run.id, "failed", "send_media_failed");
+        return finish("completed");
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_catalog") {
+      const cfg = node.config as unknown as SendCatalogNodeConfig;
+      const text = (value: string | undefined) =>
+        value ? interpolateVars(value, varsFor(run)) : undefined;
+      try {
+        if (cfg.mode === "products" && !cfg.products?.length) {
+          throw new Error("No products are chosen for this step.");
+        }
+        const result = await sendCatalog({
+          db,
+          accountId: run.account_id,
+          conversationId: run.conversation_id!,
+          variantIds:
+            cfg.mode === "products"
+              ? (cfg.products ?? []).map((p) => p.shopify_variant_id)
+              : [],
+          bodyText: text(cfg.body_text) ?? "",
+          headerText: text(cfg.header_text),
+          footerText: text(cfg.footer_text),
+        });
+        await logMessageSent(db, run, node.node_key, {
+          node_type: "send_catalog",
+          whatsapp_message_id: result.whatsapp_message_id,
+          product_count: result.product_count,
+        });
+      } catch (err) {
+        await logEvent(db, run.id, "error", node.node_key, {
+          reason: "send_catalog_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+        await endRun(db, run.id, "failed", "send_catalog_failed");
         return finish("completed");
       }
       currentKey = cfg.next_node_key;
