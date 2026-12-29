@@ -79,3 +79,14 @@ describe('order support routing', () => {
     expect(prompt).toContain('Only direct them to checkout');
   });
 });
+
+describe('changes to an existing design', () => {
+  it.each([
+    'No, I need some changes',
+    'Photos need to be chnage I will give u by eod',
+    'I need some corrections',
+  ])('treats %s as order support, not a purchase', (content) => {
+    expect(isNewPurchaseQuery(content)).toBe(false);
+    expect(isOrderSupportQuery(content)).toBe(true);
+  });
+});

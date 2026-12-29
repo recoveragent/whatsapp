@@ -233,10 +233,32 @@ export function shouldOfferProductCarousel(messages: ChatMessage[]): boolean {
     .some((message) => isProductRecommendationQuery(message.content));
   if (!hadProductIntent) return false;
 
-  // Short reply while already discussing gifts/products — keep browsing.
-  if (latest.length <= 40) return true;
+  // An earlier shopping ask is not enough on its own: "Ok" or a birth place
+  // sent days later must not bring product cards back.
+  const lastReply =
+    messages.findLast((message) => message.role === 'assistant')?.content ?? '';
+  return isBrowseFollowUp(latest, lastReply);
+}
 
-  return extractProductSearchTerms(latest).length > 0;
+/** Words that narrow or extend a product search. */
+const REFINEMENT_PATTERN =
+  /\b(?:more|other|another|different|alternative|cheaper|price|cost|gifts?|options?|designs?|styles?|models?|colou?rs?|red|black|blue|green|brown|pink|white|gold(?:en)?|silver|wooden|small|medium|large|xs|xl|xxl|men|women|kids?|boys?|girls?|friend)\b/i;
+
+/** The assistant was asking the customer to narrow down what to buy. */
+const SHOPPING_QUESTION_PATTERN =
+  /\b(?:who(?:'s| is)? (?:it|this|the gift) for|budget|price range|occasion|(?:which|what) (?:size|colou?r|design|style|model|type|kind|one)|looking for|would you like (?:to see|some)|show you|kiske liye)\b/i;
+
+function isBrowseFollowUp(latest: string, lastReply: string): boolean {
+  if (latest.length <= 40 && SHOPPING_QUESTION_PATTERN.test(lastReply))
+    return true;
+  if (latest.length > 80) return false;
+  return (
+    REFINEMENT_PATTERN.test(latest) ||
+    requestedCategories(latest).length > 0 ||
+    extractProductSearchTerms(latest).some((term) => term in RELATED_TERMS) ||
+    Object.keys(extractProductPreferences([{ role: 'user', content: latest }]))
+      .length > 0
+  );
 }
 
 function carouselReady(
@@ -321,6 +343,7 @@ function escapeRegExp(value: string): string {
 
 /** "hoodies" → "hoodie", so a plural ask still finds singular titles. */
 function singular(term: string): string {
+  if (/(?:ch|sh|x|ss)es$/.test(term)) return term.slice(0, -2);
   return term.length > 3 && term.endsWith('s') && !term.endsWith('ss')
     ? term.slice(0, -1)
     : term;
@@ -353,12 +376,13 @@ export function productMatchScore(
   const text = `${product.title} ${product.variant_title ?? ''}`.toLowerCase();
   let score = 0;
   for (const [term, weight] of weighted) {
-    // Word-start match: "men" hits "Men's Wallet" but not "Women's".
-    const wordStart = new RegExp(
-      `(?:^|[^\\p{L}\\p{N}])${escapeRegExp(term)}`,
+    // Whole word (or its plural): "men" hits "Men's Wallet" but not
+    // "Women's", and "will" does not hit "Willow".
+    const wholeWord = new RegExp(
+      `(?:^|[^\\p{L}\\p{N}])${escapeRegExp(term)}(?:s|es)?(?![\\p{L}\\p{N}])`,
       'u'
     );
-    if (wordStart.test(text)) score += weight;
+    if (wholeWord.test(text)) score += weight;
   }
   return score;
 }

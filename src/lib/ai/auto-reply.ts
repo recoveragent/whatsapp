@@ -134,7 +134,15 @@ export async function dispatchInboundToAiReply(
       verifiedContactId: contactId,
       flowGoal: conv.ai_flow_goal,
     });
+    // Generating takes seconds; a teammate may have taken the chat over or
+    // paused the agent meanwhile. Check again before anything is sent.
+    const latestConv = await loadConversationState(db, conversationId);
+    const takenOver =
+      !!latestConv &&
+      (!!latestConv.assigned_agent_id ||
+        (latestConv.ai_autoreply_disabled && !conv.ai_autoreply_disabled));
     if (outcome.status === 'generation_failed') {
+      if (takenOver) return;
       // A provider failure (bad key, quota, outage, empty output after
       // the retry) used to end here with only a log line, leaving the
       // customer unanswered. Hand the thread to the team instead.
@@ -182,6 +190,7 @@ export async function dispatchInboundToAiReply(
       model: config.model,
       usage,
     });
+    if (takenOver) return;
 
     if (handoff || !text) {
       const sent = await handOffToHuman({

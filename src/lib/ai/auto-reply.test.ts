@@ -682,3 +682,28 @@ describe('dispatchInboundToAiReply — wallet billing', () => {
     expect(h.notifyNoCredits).toHaveBeenCalled();
   });
 });
+
+describe('dispatchInboundToAiReply — taken over while generating', () => {
+  beforeEach(() => {
+    h.billing.allowed = true;
+    h.generateReply.mockClear();
+    h.engineSendText.mockClear();
+    h.engineSendInteractiveButtons.mockClear();
+    h.sendShopifyProductCard.mockClear();
+  });
+  it.each([
+    { assigned_agent_id: 'agent-1' },
+    { ai_autoreply_disabled: true },
+  ])('sends nothing once the chat changes to %o', async (change) => {
+    h.generateReply.mockImplementationOnce(async () => {
+      h.state.conv = { ...h.state.conv, ...change };
+      return { text: 'Hello!', handoff: false };
+    });
+    await dispatchInboundToAiReply({ ...ARGS, accountId: 'acct-takeover' });
+    expect(h.generateReply).toHaveBeenCalled();
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.engineSendInteractiveButtons).not.toHaveBeenCalled();
+    expect(h.sendShopifyProductCard).not.toHaveBeenCalled();
+    expect(h.state.rpcCalls).toEqual([]);
+  });
+});
