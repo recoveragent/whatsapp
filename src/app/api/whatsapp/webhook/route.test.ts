@@ -556,6 +556,33 @@ describe('inbound webhook: template quick-reply buttons (#478)', () => {
     expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
   })
 
+  it('stores a cart order, hands it to flows and keeps the AI agent out', async () => {
+    await runWebhook({
+      id: 'wamid.ORDER1',
+      from: '15551230000',
+      timestamp: '1700000000',
+      type: 'order',
+      order: {
+        catalog_id: 'cat-1',
+        product_items: [
+          { product_retailer_id: 'SKU-1', quantity: 2, item_price: 50, currency: 'INR' },
+        ],
+      },
+    })
+
+    expect(h.state.upsertCalls[0].row).toMatchObject({
+      content_type: 'text',
+      content_text: 'Cart order (2 items)\n2 × SKU-1 — ₹100\nTotal: ₹100',
+      content_payload: { type: 'order', total: 100 },
+    })
+    expect(h.dispatchInboundToFlows).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.objectContaining({ kind: 'cart_order' }),
+      }),
+    )
+    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+  })
+
   it('still keeps the AI agent out of taps on our own interactive menus', async () => {
     await runWebhook({
       id: 'wamid.INT1',

@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Copy,
   Sparkles,
+  ShoppingCart,
 } from "lucide-react";
 import type { TemplateButton } from "@/types";
 import {
@@ -286,12 +287,22 @@ function MessageContent({
   const openMedia = onOpenMedia ? () => onOpenMedia(message.id) : undefined;
 
   switch (message.content_type) {
-    case "text":
+    case "text": {
+      const order = message.content_payload as { type?: string } | null | undefined;
       return (
-        <p className="whitespace-pre-wrap break-words text-sm">
-          {message.content_text}
-        </p>
+        <div className="flex flex-col gap-0.5">
+          {order?.type === "order" && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <ShoppingCart className="h-3 w-3" />
+              WhatsApp cart
+            </span>
+          )}
+          <p className="whitespace-pre-wrap break-words text-sm">
+            {message.content_text}
+          </p>
+        </div>
       );
+    }
 
     case "image":
       return (
