@@ -1,10 +1,16 @@
 import type { ChatMessage } from './types';
 import { latestUserMessage } from './query';
 
+/** Asking to alter something already made or ordered ("I need some
+ * changes", "photos to be changed"), including the common "chnage" typo. */
+const CHANGE_REQUEST_PATTERN =
+  /\b(?:changes|changed|changing|chnage[sd]?|edits|edited|editing|corrections?|modified|modification|update[ds]?|updating)\b/i;
+
 /** New-purchase phrasing, independent of a brand or product category. */
 export function isNewPurchaseQuery(text: string): boolean {
   // Existing-order problems take precedence, including mixed requests.
   if (
+    CHANGE_REQUEST_PATTERN.test(text) ||
     /\b(track(?:ing)?|status|refunds?|returns?|exchanges?|cancel(?:lation|led|ed)?|damaged|broken|wrong item|payments?|charged|delivered|not arrived|missing|late|delayed|lost|edit|change|modify|already ordered|already placed)\b/i.test(
       text
     ) ||
@@ -31,6 +37,7 @@ export function isNewPurchaseQuery(text: string): boolean {
 export function isOrderSupportQuery(text: string): boolean {
   if (isNewPurchaseQuery(text)) return false;
   return (
+    CHANGE_REQUEST_PATTERN.test(text) ||
     /\b(orders?|tracking|shipments?|shipping|delivery|delivered|dispatch|parcels?|packages?|refunds?|returns?|exchanges?|cancel|cancellation|payments?|charged|damaged|broken|wrong item)\b/i.test(
       text
     ) ||

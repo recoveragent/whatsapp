@@ -409,3 +409,51 @@ describe('observed storefront regressions', () => {
     expect(found.map((p) => p.title)).toEqual(['Photo Wall clock']);
   });
 });
+
+describe('cards nobody asked for (production chats)', () => {
+  const chat = (...turns: string[]): ChatMessage[] =>
+    turns.map((content) => ({ role: 'user', content }));
+
+  it.each([
+    chat('No, I need some changes', 'City Family Hospital Pune'),
+    chat('No, I need some changes', 'City Family Hospital Pune', 'Ayega kabtak'),
+    chat('No, I need some changes', 'Photos need to be chnage I will give u by eod'),
+  ])('offers nothing while a preview is being corrected', (...messages) => {
+    expect(shouldOfferProductCarousel(messages)).toBe(false);
+  });
+
+  it.each(['Ok', 'Yes', 'City Family Hospital Pune', 'Ayega kabtak'])(
+    'does not repeat cards for %s after an earlier shopping ask',
+    (content) => {
+      expect(
+        shouldOfferProductCarousel([
+          { role: 'user', content: 'I want to buy a birth frame' },
+          { role: 'assistant', content: 'Here are some options.' },
+          { role: 'user', content },
+        ])
+      ).toBe(false);
+    }
+  );
+
+  it.each(['wife', 'red one', 'under 1000', 'for men'])(
+    'keeps browsing for the refinement %s',
+    (content) => {
+      expect(
+        shouldOfferProductCarousel([
+          { role: 'user', content: 'I want to buy a gift' },
+          { role: 'assistant', content: 'Here are some options.' },
+          { role: 'user', content },
+        ])
+      ).toBe(true);
+    }
+  );
+
+  it('matches whole words, so "will" is not "Willow"', () => {
+    const wallet = {
+      title: 'Valentines Mens Wallet Combo 2.0',
+      variant_title: 'English Willow',
+    };
+    expect(productMatchScore(wallet, weightedSearchTerms(['will']))).toBe(0);
+    expect(productMatchScore(wallet, weightedSearchTerms(['wallets']))).toBe(1);
+  });
+});
