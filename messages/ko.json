@@ -216,6 +216,7 @@
       "moreActions": "더보기",
       "startFlow": "플로우 시작",
       "sendProduct": "상품 보내기",
+      "sendCatalog": "카탈로그 보내기",
       "interactiveMessage": "인터랙티브 메시지",
       "quickReplies": "빠른 답장",
       "quickRepliesNoMatch": "일치하는 빠른 답장이 없습니다.",

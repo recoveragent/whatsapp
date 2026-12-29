@@ -1,6 +1,6 @@
 # Plan: WhatsApp catalog, cart and in-chat ordering
 
-Status: phase 1 built (not yet tried with a real cart); later phases proposed. Written 2026-12-29.
+Status: phases 1 and 2 built (not yet tried on a real number); later phases proposed. Written 2026-12-29.
 
 ## Goal
 

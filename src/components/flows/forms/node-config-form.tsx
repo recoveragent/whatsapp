@@ -24,6 +24,8 @@
  * renders the advanced rows.
  */
 
+import { SendCatalogFields } from "./send-catalog-fields";
+import type { SendCatalogNodeConfig } from "@/lib/flows/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -232,6 +234,16 @@ function NodeConfigBody({
           currentKey={node.node_key}
           onUpdateConfig={onUpdateConfig}
           t={t}
+        />
+      );
+
+    case "send_catalog":
+      return (
+        <SendCatalogFields
+          cfg={cfg as unknown as SendCatalogNodeConfig}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onUpdateConfig={onUpdateConfig}
         />
       );
 

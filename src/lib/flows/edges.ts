@@ -113,6 +113,7 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
       case "send_message":
       case "send_media":
       case "send_product":
+      case "send_catalog":
       case "collect_input":
       case "send_address":
       case "send_flow":
@@ -344,6 +345,7 @@ export function outgoingSlots(node: BuilderNode): OutgoingSlot[] {
     case "send_message":
     case "send_media":
     case "send_product":
+    case "send_catalog":
     case "wait":
     case "send_webhook":
     case "http_fetch":
@@ -494,6 +496,7 @@ export function applyEdgeConnection(
     case "send_message":
     case "send_media":
     case "send_product":
+    case "send_catalog":
     case "wait":
     case "send_webhook":
     case "http_fetch":
@@ -689,6 +692,7 @@ function patchedConfigRenamedKeyInner(
     case "send_message":
     case "send_media":
     case "send_product":
+    case "send_catalog":
     case "wait":
     case "send_webhook":
     case "http_fetch":
@@ -847,6 +851,7 @@ function patchedConfigWithoutKeyInner(
     case "send_message":
     case "send_media":
     case "send_product":
+    case "send_catalog":
     case "wait":
     case "send_webhook":
     case "http_fetch":

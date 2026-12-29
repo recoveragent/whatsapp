@@ -392,6 +392,27 @@ function MessageContent({
         | null
         | undefined;
 
+      if (payload?.type === "catalog") {
+        const products =
+          (message.content_payload as { products?: string[] }).products ?? [];
+        return (
+          <div className="flex max-w-xs flex-col gap-1">
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <ShoppingCart className="h-3 w-3" />
+              {products.length ? "Products" : "Catalog"}
+            </span>
+            <p className="whitespace-pre-wrap break-words text-sm">
+              {message.content_text}
+            </p>
+            {products.length ? (
+              <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                {products.join("\n")}
+              </p>
+            ) : null}
+          </div>
+        );
+      }
+
       if (payload?.type === "product_card") {
         const priceLabel =
           payload.price && payload.currency === "INR"

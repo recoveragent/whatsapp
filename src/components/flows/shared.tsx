@@ -71,6 +71,7 @@ export type NodeType =
   | "send_list"
   | "send_media"
   | "send_product"
+  | "send_catalog"
   | "send_template"
   | "collect_input"
   | "send_address"
@@ -176,6 +177,13 @@ export const NODE_META: Record<
     icon: ShoppingBag,
     color: "text-emerald-400",
     blurb: "Sends a Shopify product card",
+    category: "messaging",
+  },
+  send_catalog: {
+    label: "Send catalog",
+    icon: ShoppingBag,
+    color: "text-emerald-400",
+    blurb: "Shows your WhatsApp catalog or chosen products",
     category: "messaging",
   },
   collect_input: {
@@ -341,6 +349,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   send_list: { l: 0.62, c: 0.15, h: 277 },
   send_media: { l: 0.65, c: 0.12, h: 210 },
   send_product: { l: 0.62, c: 0.13, h: 162 },
+  send_catalog: { l: 0.62, c: 0.13, h: 175 },
   send_template: { l: 0.62, c: 0.16, h: 280 },
   collect_input: { l: 0.65, c: 0.1, h: 185 },
   send_address: { l: 0.65, c: 0.14, h: 16 },
@@ -541,6 +550,11 @@ export function summarizeNode(
           ? t('optionsAcrossSections', { rowCount, sectionCount: sections.length })
           : `${rowCount} option${rowCount === 1 ? '' : 's'} across ${sections.length} section${sections.length === 1 ? '' : 's'}`
         : null;
+    }
+    case "send_catalog": {
+      if (cfg.mode !== "products") return "Whole catalog";
+      const count = Array.isArray(cfg.products) ? cfg.products.length : 0;
+      return count ? `${count} product${count === 1 ? "" : "s"}` : "No products chosen";
     }
     case "send_product": {
       const source =
