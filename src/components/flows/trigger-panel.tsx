@@ -137,6 +137,8 @@ export function summarizeTrigger(
       return "Any new message";
     case "manual":
       return "Manual start only";
+    case "whatsapp_order_received":
+      return "Customer sends a WhatsApp cart";
     case "conversation_assigned":
       return "When conversation is assigned";
     default:

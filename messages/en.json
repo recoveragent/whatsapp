@@ -1097,6 +1097,7 @@
       "triggerKeywordNone": "Triggers on keyword (none set)",
       "triggerKeyword": "Triggers on: {keywords}",
       "triggerFirstInbound": "Triggers on a contact's first-ever inbound message",
+      "triggerCartOrder": "Triggers when a customer sends a WhatsApp cart",
       "triggerTemplateResponse": "Triggers on a template button: {summary}",
       "triggerManual": "Manual trigger"
     },

@@ -194,6 +194,14 @@ export function webhookTemplateVariableOptions(
   return options
 }
 
+const CART_ORDER_OPTIONS: TemplateVariableOption[] = [
+  { label: 'Cart items', token: '{{ vars.cart_items }}', type: 'text' },
+  { label: 'Cart item count', token: '{{ vars.cart_item_count }}', type: 'text' },
+  { label: 'Cart total (catalog price)', token: '{{ vars.cart_total }}', type: 'text' },
+  { label: 'Cart currency', token: '{{ vars.cart_currency }}', type: 'text' },
+  { label: 'Customer note', token: '{{ vars.cart_note }}', type: 'text' },
+]
+
 const GOOGLE_SHEET_OPTIONS: TemplateVariableOption[] = [
   { label: 'Sheet phone', token: '{{ vars.phone }}', type: 'text' },
   { label: 'Sheet name', token: '{{ vars.name }}', type: 'text' },
@@ -251,6 +259,9 @@ export function templateVariableGroupsForFlow(
   }
   if (triggerType === 'google_sheet_row') {
     triggerOptions.push(...GOOGLE_SHEET_OPTIONS)
+  }
+  if (triggerType === 'whatsapp_order_received') {
+    triggerOptions.push(...CART_ORDER_OPTIONS)
   }
 
   if (triggerOptions.length > 0) {

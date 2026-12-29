@@ -584,6 +584,14 @@ export const DEFAULT_FALLBACK_POLICY: FlowFallbackPolicy = {
  */
 export type ParsedInbound =
   | {
+      /** A submitted WhatsApp cart. Starts order flows; answers no prompt. */
+      kind: "cart_order";
+      /** Human-readable item list and total. */
+      summary: string;
+      cart: import("@/lib/whatsapp/cart-order").CartOrderPayload;
+      meta_message_id: string;
+    }
+  | {
       kind: "text";
       /** The user's typed message body. */
       text: string;

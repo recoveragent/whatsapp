@@ -406,3 +406,66 @@ describe("dispatchInboundToFlows — template_response trigger", () => {
   });
 });
 
+
+describe("dispatchInboundToFlows — WhatsApp cart orders", () => {
+  const ORDER_FLOW = {
+    ...KEYWORD_FLOW,
+    id: "flow-order",
+    trigger_type: "whatsapp_order_received",
+    trigger_config: {},
+    created_at: "2026-02-01T00:00:00Z",
+  };
+  const CATCH_ALL = {
+    ...KEYWORD_FLOW,
+    id: "flow-any",
+    trigger_type: "new_message_received",
+    trigger_config: {},
+  };
+  const cartOrder: ParsedInbound = {
+    kind: "cart_order",
+    summary: "Cart order (1 item)",
+    cart: {
+      type: "order",
+      catalog_id: "cat-1",
+      note: "",
+      items: [
+        { retailer_id: "111", quantity: 1, item_price: 250, currency: "INR", title: "Mug" },
+      ],
+      item_count: 1,
+      total: 250,
+      currency: "INR",
+    },
+    meta_message_id: "m1",
+  };
+
+  it("starts the order flow ahead of a catch-all, with cart variables", async () => {
+    h.state.flows = [CATCH_ALL, ORDER_FLOW];
+
+    await dispatch(cartOrder);
+
+    const runs = startedRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.row.flow_id).toBe("flow-order");
+    expect(runs[0]!.row.vars).toMatchObject({
+      cart_total: "250",
+      cart_items: "1 × Mug — ₹250",
+    });
+  });
+
+  it("does not count a cart as a wrong reply to a waiting run", async () => {
+    h.state.activeRuns = [
+      { id: "run-0", flow_id: "flow-1", status: "waiting", current_node_key: "greet", vars: {} },
+    ];
+
+    const result = await dispatch(cartOrder);
+
+    expect(result.consumed).toBe(false);
+    expect(startedRuns()).toHaveLength(0);
+  });
+
+  it("never starts an order flow from typed text", async () => {
+    h.state.flows = [ORDER_FLOW];
+    await dispatch({ kind: "text", text: "cart", meta_message_id: "m2" });
+    expect(startedRuns()).toHaveLength(0);
+  });
+});

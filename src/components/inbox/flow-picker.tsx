@@ -45,6 +45,9 @@ function describeTrigger(flow: ManualFlowOption): string {
   if (flow.trigger_type === "template_response") {
     return `Template response: ${summarizeTemplateResponseTrigger(flow.trigger_config)}`;
   }
+  if (flow.trigger_type === "whatsapp_order_received") {
+    return "WhatsApp cart order";
+  }
   if (flow.trigger_type === "first_inbound_message") {
     return "First inbound (never contacted them)";
   }

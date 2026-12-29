@@ -88,6 +88,7 @@ import {
 } from "./types";
 import { addressReplyToFlowVar } from "@/lib/whatsapp/address-message";
 import { flowFormReplyToFlowVar } from "@/lib/whatsapp/flow-form-message";
+import { cartFlowVars } from "@/lib/whatsapp/cart-order";
 import { resolveShopifyAddressPrefill } from "./shopify-address-prefill";
 import {
   executeExtendedNode,
@@ -545,6 +546,10 @@ async function findEntryFlow(
   const templateFlow = findTemplateResponseFlow(typed, message);
   if (templateFlow) return templateFlow;
 
+  // A cart goes to the order flow ahead of catch-all message triggers.
+  const orderFlow = findCartOrderFlow(typed, message);
+  if (orderFlow) return orderFlow;
+
   for (const flow of typed) {
     if (flow.trigger_type === "keyword") {
       const cfg = flow.trigger_config as KeywordTriggerConfig;
@@ -601,6 +606,33 @@ export function findTemplateResponseFlow(
         .buttons.length > 0,
   );
   return specific ?? candidates[0]!;
+}
+
+/** First active order flow, for a submitted cart. */
+export function findCartOrderFlow(
+  flows: FlowRow[],
+  message: ParsedInbound,
+): FlowRow | null {
+  if (message.kind !== "cart_order") return null;
+  return (
+    flows.find((f) => f.trigger_type === "whatsapp_order_received") ?? null
+  );
+}
+
+async function findCartOrderEntryFlow(
+  db: AdminClient,
+  accountId: string,
+  message: ParsedInbound,
+): Promise<FlowRow | null> {
+  const { data: flows, error } = await db
+    .from("flows")
+    .select("*")
+    .eq("account_id", accountId)
+    .eq("status", "active")
+    .eq("trigger_type", "whatsapp_order_received")
+    .order("created_at", { ascending: true });
+  if (error || !flows) return null;
+  return findCartOrderFlow(flows as FlowRow[], message);
 }
 
 async function findTemplateResponseEntryFlow(
@@ -1620,6 +1652,21 @@ export async function dispatchInboundToFlows(
         await cancelAllReplyTimeouts(db, activeRun.id);
       }
 
+      // A cart answers no prompt: start the order flow, and never count it
+      // as a wrong reply against a run that is waiting for something else.
+      if (input.message.kind === "cart_order") {
+        const orderFlow = await findCartOrderEntryFlow(
+          db,
+          input.accountId,
+          input.message,
+        );
+        if (orderFlow?.entry_node_id) {
+          const nodes = await loadAllNodes(db, orderFlow.id);
+          return startNewRun(db, orderFlow, input, nodes);
+        }
+        return { consumed: false, outcome: "no_match" };
+      }
+
       if (input.message.kind === "text") {
         const keywordExit = await applyFlowExitEventWithClient(db, {
           accountId: input.accountId,
@@ -2325,6 +2372,9 @@ async function startNewRun(
       status: "active",
       current_node_key: startKey,
       external_idempotency_key: idempotencyKey,
+      ...(input.message.kind === "cart_order" && {
+        vars: cartFlowVars(input.message.cart),
+      }),
     })
     .select("*")
     .maybeSingle();

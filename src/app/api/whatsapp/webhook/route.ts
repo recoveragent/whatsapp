@@ -28,6 +28,12 @@ import {
 } from '@/lib/whatsapp/template-webhook'
 import { parseAddressNfmReply } from '@/lib/whatsapp/address-message'
 import {
+  formatCartOrder,
+  nameCartItems,
+  parseCartOrder,
+  type CartOrderPayload,
+} from '@/lib/whatsapp/cart-order'
+import {
   contactUpdatesFromFormValues,
   normalizeReferral,
   parseFlowNfmReply,
@@ -105,6 +111,8 @@ interface WhatsAppMessage {
    * payload and mirrors the label into it).
    */
   button?: { text?: string; payload?: string }
+  /** Present on `type: 'order'` — a submitted WhatsApp cart. */
+  order?: unknown
   /**
    * Present on `type: 'errors'` / `type: 'unsupported'` — Meta received
    * something from the customer that it can't relay over the Cloud API
@@ -879,6 +887,7 @@ async function processMessage(
       message,
       accessToken,
       mirrorMedia ? { accountId } : null,
+      accountId,
     )
 
   // Resolve swipe-reply context if present. A missing parent is fine —
@@ -1167,7 +1176,10 @@ async function processMessage(
   // message all exist before any step — including send_message — runs.
   // Fire-and-forget: a slow or failing automation must not block the
   // webhook's 200 OK response to Meta.
-  const inboundText = contentText ?? message.text?.body ?? ''
+  // A cart is not something the customer typed: keyword automations must not
+  // match product names, and the AI agent stays out until it can handle carts.
+  const inboundText =
+    message.type === 'order' ? '' : contentText ?? message.text?.body ?? ''
   const automationTriggers: (
     | 'new_contact_created'
     | 'first_inbound_message'
@@ -1282,7 +1294,8 @@ async function parseMessageContent(
   accessToken: string,
   // Tenancy + opt-out for the media mirror. Null disables mirroring
   // entirely, which is what the account-level toggle does.
-  mirror: { accountId: string } | null
+  mirror: { accountId: string } | null,
+  accountId: string
 ): Promise<{
   contentText: string | null
   mediaUrl: string | null
@@ -1530,6 +1543,17 @@ async function parseMessageContent(
       }
     }
 
+    case 'order': {
+      const cart = parseCartOrder(message.order)
+      if (!cart) return { ...empty, contentText: '[Cart order with no items]' }
+      const named = await nameCartItems(supabaseAdmin(), accountId, cart)
+      return {
+        ...empty,
+        contentText: formatCartOrder(named),
+        contentPayload: { ...named },
+      }
+    }
+
     case 'errors':
     case 'unsupported': {
       // Meta couldn't deliver the customer's content to us. Surface what
@@ -1610,6 +1634,19 @@ function buildParsedInbound(
         typeof (contentPayload as { flow_token?: string }).flow_token === 'string'
           ? (contentPayload as { flow_token: string }).flow_token
           : undefined,
+      meta_message_id: metaMessageId,
+    }
+  }
+
+  if (
+    contentPayload &&
+    (contentPayload as { type?: string }).type === 'order'
+  ) {
+    const cart = contentPayload as unknown as CartOrderPayload
+    return {
+      kind: 'cart_order',
+      summary: contentText ?? '',
+      cart,
       meta_message_id: metaMessageId,
     }
   }
