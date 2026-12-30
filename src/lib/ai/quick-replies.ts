@@ -2,8 +2,8 @@
 export const QUICK_REPLIES_MARKER = '[[QUICK_REPLIES]]';
 
 export const QUICK_REPLIES_INSTRUCTIONS =
-  'Reply buttons: when you ask a question with clear, short answer choices, offer 2–3 tappable replies. ' +
-  'After your normal message, append a final line starting with [[QUICK_REPLIES]] followed by a JSON array of strings. ' +
+  'Reply buttons: whenever your message asks a question that 2 or 3 short answers can cover (including "A or B?" and yes/no), you MUST add them as tappable replies. A question with choices and no buttons is incomplete. ' +
+  'Ask it with at most three choices. After your normal message, append a final line starting with [[QUICK_REPLIES]] followed by a JSON array of strings. ' +
   'Example:\nWould you like help choosing a size?\n[[QUICK_REPLIES]]["Yes, help me","Not now"]\n' +
   'Each label must be unique, plain text, at most 20 characters, and in the customer’s language. ' +
   'Buttons are customer answers, never claims that an action was performed. ' +
