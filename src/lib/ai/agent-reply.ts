@@ -24,6 +24,7 @@ import {
   resolveRecommendedProducts,
   resolveRequestedCollection,
   shouldOfferProductCarousel,
+  asksToSeeProducts,
 } from './product-recommendations';
 import { formatReplyGuidance, loadReplyGuidance } from './reply-guidance';
 import { latestUserMessage } from './query';
@@ -229,6 +230,12 @@ export async function generateAgentReply(
       console.warn('[ai recommendations] linked product lookup failed:', error);
     }
   }
+  // A question with tappable answers comes first: cards would push it away and
+  // drop its buttons. They follow once the customer has answered.
+  const holdCards =
+    !!quickReplies &&
+    linkedProducts.length === 0 &&
+    !asksToSeeProducts(latestUserMessage(messages));
   const linkedIds = new Set(linkedProducts.map((p) => p.shopify_product_id));
   const products = linkedProducts.length
     ? [
@@ -237,7 +244,9 @@ export async function generateAgentReply(
           (p) => !linkedIds.has(p.shopify_product_id)
         ),
       ].slice(0, 4)
-    : recommendedProducts;
+    : holdCards
+      ? []
+      : recommendedProducts;
 
   const collectionUrl =
     collectionResult?.collection.handle &&
@@ -253,7 +262,7 @@ export async function generateAgentReply(
   const intro =
     products.length > 0 && !handoff ? safeProductIntro(replyText) : replyText;
   const text =
-    collectionUrl && recommendedProducts.length > 0 && !handoff
+    collectionUrl && products.length > 0 && !handoff
       ? `${intro}\n\nBrowse the collection: ${collectionUrl}`
       : intro;
 
@@ -266,7 +275,8 @@ export async function generateAgentReply(
       usage,
       recommendedProducts: products,
       recommendationStore: store,
-      hasProductCards: hasProductCards || linkedProducts.length > 0,
+      hasProductCards:
+        linkedProducts.length > 0 || (!holdCards && hasProductCards),
     },
   };
 }
