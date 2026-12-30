@@ -26,6 +26,12 @@ import {
   shouldOfferProductCarousel,
 } from './product-recommendations';
 import { formatReplyGuidance, loadReplyGuidance } from './reply-guidance';
+import { latestUserMessage } from './query';
+import {
+  productHandlesInText,
+  removeProductLinks,
+  resolveLinkedProducts,
+} from './reply-products';
 import { retrieveShopifyContext } from './shopify-context';
 import { loadStoreProfile } from './store-profile';
 
@@ -200,15 +206,52 @@ export async function generateAgentReply(
   }
 
   const { handoff, usage, quickReplies } = generated;
+
+  // Whatever the model recommends by link goes out as a card, even when the
+  // customer's wording did not start a catalog search.
+  let store = recommendationStore;
+  let linkedProducts: ShopifyCatalogProduct[] = [];
+  const linkedHandles =
+    handoff || leadWebsite ? [] : productHandlesInText(generated.text);
+  if (linkedHandles.length > 0) {
+    try {
+      store ??= await loadRecommendationStore(db, accountId);
+      if (store?.carouselEnabled) {
+        linkedProducts = await resolveLinkedProducts(
+          db,
+          accountId,
+          linkedHandles,
+          `${latestUserMessage(messages)} ${generated.text.replace(/https?:\/\/\S+/g, ' ')}`,
+          productPreferences
+        );
+      }
+    } catch (error) {
+      console.warn('[ai recommendations] linked product lookup failed:', error);
+    }
+  }
+  const linkedIds = new Set(linkedProducts.map((p) => p.shopify_product_id));
+  const products = linkedProducts.length
+    ? [
+        ...linkedProducts,
+        ...recommendedProducts.filter(
+          (p) => !linkedIds.has(p.shopify_product_id)
+        ),
+      ].slice(0, 4)
+    : recommendedProducts;
+
   const collectionUrl =
     collectionResult?.collection.handle &&
     /^[a-z0-9-]+$/i.test(collectionResult.collection.handle)
       ? `https://${recommendationStore!.shopDomain}/collections/${collectionResult.collection.handle}`
       : null;
+  const replyText = linkedProducts.length
+    ? removeProductLinks(
+        generated.text,
+        new Set(linkedProducts.map((p) => p.handle!.toLowerCase()))
+      )
+    : generated.text;
   const intro =
-    recommendedProducts.length > 0 && !handoff
-      ? safeProductIntro(generated.text)
-      : generated.text;
+    products.length > 0 && !handoff ? safeProductIntro(replyText) : replyText;
   const text =
     collectionUrl && recommendedProducts.length > 0 && !handoff
       ? `${intro}\n\nBrowse the collection: ${collectionUrl}`
@@ -221,9 +264,9 @@ export async function generateAgentReply(
       handoff,
       ...(quickReplies ? { quickReplies } : {}),
       usage,
-      recommendedProducts,
-      recommendationStore,
-      hasProductCards,
+      recommendedProducts: products,
+      recommendationStore: store,
+      hasProductCards: hasProductCards || linkedProducts.length > 0,
     },
   };
 }

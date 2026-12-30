@@ -191,6 +191,34 @@ describe('POST /api/widget/chat', () => {
     expect(body.products).toEqual([]);
   });
 
+  it('shows a card for a recommended product', async () => {
+    h.generateAgentReply.mockResolvedValue(
+      generated({
+        text: 'Pyrite is a good start.',
+        hasProductCards: true,
+        recommendationStore: {
+          shopDomain: 'demo.myshopify.com',
+          carouselEnabled: true,
+        },
+        recommendedProducts: [
+          {
+            shopify_variant_id: 2,
+            title: 'Crystal Bracelet',
+            variant_title: 'Pyrite',
+            price: '1499',
+            currency: 'INR',
+            image_url: null,
+            handle: 'crystal-bracelet',
+          },
+        ],
+      })
+    );
+    const body = await (await POST(request())).json();
+    expect(body.products).toHaveLength(1);
+    expect(body.products[0].url).toContain('/products/crystal-bracelet');
+    expect(body.reply).toBe('Pyrite is a good start.');
+  });
+
   it('falls back to a handoff without leaking a provider failure', async () => {
     h.generateAgentReply.mockResolvedValue({
       status: 'generation_failed',

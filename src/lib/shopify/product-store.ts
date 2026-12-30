@@ -107,6 +107,31 @@ export async function getShopifyCatalogProduct(args: {
   return rowToCatalogProduct(data as Record<string, unknown>);
 }
 
+/** Every in-stock variant of the products with these storefront handles. */
+export async function getShopifyCatalogProductsByHandles(args: {
+  db: SupabaseClient;
+  accountId: string;
+  handles: string[];
+}): Promise<ShopifyCatalogProduct[]> {
+  if (args.handles.length === 0) return [];
+
+  const { data, error } = await args.db
+    .from('shopify_products')
+    .select(
+      'id, shopify_product_id, shopify_variant_id, title, variant_title, price, compare_at_price, currency, image_url, inventory_quantity, handle'
+    )
+    .eq('account_id', args.accountId)
+    .eq('status', 'active')
+    .in('handle', args.handles)
+    .order('shopify_variant_id', { ascending: true });
+
+  if (error) throw new Error(error.message);
+
+  return (data ?? [])
+    .map((row) => rowToCatalogProduct(row as Record<string, unknown>))
+    .filter((product) => product.in_stock);
+}
+
 /**
  * One cached variant per product, in the order of `productIds`. Prefers an
  * in-stock variant with an image; products with nothing in stock are dropped.

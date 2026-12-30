@@ -29,6 +29,11 @@ import {
 const PRODUCT_INTENT_PATTERN =
   /\b(recommend|suggestion|suggest|find|show(?:\s+me)?|looking\s+for|browse|catalog|catalogue|products?|collection|buy|shop|purchase|what\s+do\s+you\s+have|do\s+you\s+have|any\s+.+\s+available|new\s+arrivals?|best\s+sellers?|gift|gifts|anniversary|birthday|present|in\s+stock|do\s+you\s+sell)\b/i;
 
+/** A stated need that asks for a product without using shopping words:
+ * "improve my love life", "money problem", "paise ki dikkat". */
+const NEED_PATTERN =
+  /\b(?:(?:improve|attract|increase|boost)\b.{0,40}\b(?:love|money|wealth|career|health|sleep|confidence|business|focus|marriage|relationship|peace)|(?:love|money|career|marriage|relationship|business|sleep|study|studies|job|stress|anxiety)\s+(?:life|problems?|issues?|troubles?)|(?:paise|paisa|pyaa?r|shaadi|naukri|padhai|neend|nazar|shanti|love|money|protection|health|job|career|business)\s+(?:ke\s+liye|ki\s+(?:dikkat|problem|pareshani))|(?:for|help\s+with)\s+(?:my\s+)?(?:love|money|wealth|protection|career|sleep|confidence|focus|stress))\b/i;
+
 /** Stripped from catalog search — keep meaningful product/gift terms only. */
 const SEARCH_STOP_WORDS = new Set([
   'a',
@@ -147,6 +152,7 @@ export function isProductRecommendationQuery(text: string): boolean {
   return (
     PRODUCT_INTENT_PATTERN.test(trimmed) ||
     isNewPurchaseQuery(trimmed) ||
+    NEED_PATTERN.test(trimmed) ||
     /\b(?:different|other|another|alternative|more)\s+(?:\w+\s+)?(?:designs?|styles?|options?|colou?rs?|models?)\b/i.test(
       trimmed
     )
@@ -335,6 +341,17 @@ const RELATED_TERMS: Record<string, string[]> = {
   coffee: ['mug'],
   tea: ['mug'],
   newborn: ['baby'],
+  // Hinglish needs; catalog titles are in English.
+  paise: ['money', 'wealth'],
+  paisa: ['money', 'wealth'],
+  pyar: ['love'],
+  pyaar: ['love'],
+  shaadi: ['marriage', 'love'],
+  naukri: ['job', 'career'],
+  padhai: ['study', 'exam', 'focus'],
+  neend: ['sleep'],
+  nazar: ['evil', 'protection'],
+  shanti: ['calm', 'peace'],
 };
 
 function escapeRegExp(value: string): string {
