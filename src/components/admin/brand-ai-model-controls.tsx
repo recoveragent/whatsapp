@@ -110,6 +110,7 @@ export function BrandAiModelControls({ brandId }: { brandId: string }) {
       setHasEmbeddingsKey(false);
       setApiKey('');
       setEmbeddingsKey('');
+      setModel(AI_PROVIDER_DEFAULT_MODEL[provider]);
       setTrainingModel('');
       setClearEmbeddings(false);
       toast.success('AI model removed. Replies are disabled for this brand.');
