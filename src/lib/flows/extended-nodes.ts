@@ -1,3 +1,4 @@
+import { pickTemplateRow } from '@/lib/whatsapp/pick-template-row'
 import { paymentTemplateError } from '@/lib/payments/template-compatibility'
 /**
  * Automation-parity node executors for the flows engine.
@@ -245,15 +246,15 @@ export async function executeExtendedNode(
         }
 
         const lang = c.language ?? 'en_US'
-        const { data: templateRowRaw, error: templateLookupError } = await db
+        const { data: templateRows, error: templateLookupError } = await db
           .from('message_templates')
           .select('*')
           .eq('account_id', run.account_id)
           .eq('name', c.template_name)
           .eq('status', 'APPROVED')
           .eq('language', lang)
-          .maybeSingle()
-        if (templateLookupError) throw new Error('Could not load the approved template. Re-sync templates and try again.')
+        const templateRowRaw = pickTemplateRow<unknown>(templateRows)
+        if (templateLookupError || (templateRows?.length && !templateRowRaw)) throw new Error('Could not load the approved template. Re-sync templates and try again.')
         if (typeof vars.payment_url === 'string' && (!templateRowRaw || !isMessageTemplate(templateRowRaw))) throw new Error('An approved template for this brand is required. Re-sync templates and try again.')
         const templateRow =
           templateRowRaw && isMessageTemplate(templateRowRaw)

@@ -29,6 +29,7 @@ import {
   phoneVariants,
   sanitizePhoneForMeta,
 } from '@/lib/whatsapp/phone-utils';
+import { findApprovedTemplate } from '@/lib/whatsapp/pick-template-row';
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import type { MessageTemplate } from '@/types';
 
@@ -61,25 +62,7 @@ async function loadApprovedTemplate(
   accountId: string,
   templateId: string,
 ): Promise<MessageTemplate> {
-  const byName = await db
-    .from('message_templates')
-    .select('*')
-    .eq('account_id', accountId)
-    .eq('name', templateId)
-    .eq('status', 'APPROVED')
-    .maybeSingle();
-
-  let row = byName.data;
-  if (!row) {
-    const byUuid = await db
-      .from('message_templates')
-      .select('*')
-      .eq('account_id', accountId)
-      .eq('id', templateId)
-      .eq('status', 'APPROVED')
-      .maybeSingle();
-    row = byUuid.data;
-  }
+  const row = await findApprovedTemplate(db, accountId, templateId);
 
   if (!row) {
     throw notFound(`Template "${templateId}" was not found or is not approved`);

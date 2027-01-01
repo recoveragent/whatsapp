@@ -1,3 +1,4 @@
+import { pickTemplateRow } from '@/lib/whatsapp/pick-template-row'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import {
@@ -458,14 +459,14 @@ async function snapshotFromAutomationStep(
     const messageParams = buildSendTimeParamsFromVariables(cfg.variables, interpolate)
     const bodyParams = messageParams.body ?? []
 
-    const { data: templateRowRaw } = await db
+    const { data: templateRows } = await db
       .from('message_templates')
       .select('*')
       .eq('account_id', accountId)
       .eq('name', cfg.template_name)
       .eq('language', lang)
       .eq('status', 'APPROVED')
-      .maybeSingle()
+    const templateRowRaw = pickTemplateRow<unknown>(templateRows)
     const templateRow =
       templateRowRaw && isMessageTemplate(templateRowRaw) ? templateRowRaw : null
 
