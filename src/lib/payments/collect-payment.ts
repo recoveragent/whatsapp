@@ -1,4 +1,5 @@
 import 'server-only';
+import { pickTemplateRow } from '@/lib/whatsapp/pick-template-row';
 import { prepareRecoveryOrder } from '@/lib/shopify/recovery-orders';
 import { paymentTemplateError, paymentOrigins } from './template-compatibility';
 import {
@@ -132,14 +133,14 @@ export async function beginPaymentCollection(
     c.request_template,
     ...(c.max_reminders > 0 ? [c.reminder_template] : []),
   ]) {
-    const { data, error } = await db
+    const { data: rows, error } = await db
       .from('message_templates')
-      .select('buttons')
+      .select('buttons,whatsapp_config_id')
       .eq('account_id', run.account_id)
       .eq('name', template.template_name)
       .eq('language', template.language || 'en_US')
-      .eq('status', 'APPROVED')
-      .maybeSingle();
+      .eq('status', 'APPROVED');
+    const data = pickTemplateRow(rows);
     if (error || !data)
       throw new Error(
         'Select an approved payment template for this brand before collecting payments.'

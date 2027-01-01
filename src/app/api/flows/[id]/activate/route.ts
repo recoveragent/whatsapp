@@ -1,3 +1,4 @@
+import { pickTemplateRow } from '@/lib/whatsapp/pick-template-row';
 import { paymentOrigins, paymentTemplateError } from '@/lib/payments/template-compatibility'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
@@ -125,15 +126,14 @@ export async function POST(
         (n) => n.node_type === 'send_template'
       )) {
         const config = n.config as Record<string, unknown>;
-        const { data: approved } = await admin
+        const { data: approvedRows } = await admin
           .from('message_templates')
-          .select('id,buttons')
+          .select('id,buttons,whatsapp_config_id')
           .eq('account_id', flow.account_id)
           .eq('name', config.template_name)
           .eq('language', config.language || 'en_US')
-          .eq('status', 'APPROVED')
-          .maybeSingle();
-        if (!approved)
+          .eq('status', 'APPROVED');
+        if (!pickTemplateRow(approvedRows))
           issues.push({
             severity: 'error',
             scope: 'node',
@@ -160,7 +160,8 @@ export async function POST(
         for (const field of ['request_template', ...(Number(config.max_reminders) > 0 ? ['reminder_template'] : [])]) {
           const template = config[field] as { template_name?: string; language?: string; variables?: Record<string, string> } | undefined
           if (!template?.template_name) continue
-          const { data: approved } = await admin.from('message_templates').select('id,buttons').eq('account_id', flow.account_id).eq('name', template.template_name).eq('language', template.language || 'en_US').eq('status', 'APPROVED').maybeSingle()
+          const { data: approvedRows } = await admin.from('message_templates').select('id,buttons,whatsapp_config_id').eq('account_id', flow.account_id).eq('name', template.template_name).eq('language', template.language || 'en_US').eq('status', 'APPROVED')
+          const approved = pickTemplateRow(approvedRows)
           if (!approved) issues.push({ severity: 'error', scope: 'node', node_key: n.node_key, field, message: 'Payment messages require an approved template belonging to this brand.' })
           if (approved) {
             const mismatch = paymentTemplateError(approved.buttons, template.variables ?? {}, paymentOrigins(String(config.provider), connection && 'environment' in connection ? String(connection.environment) : undefined))

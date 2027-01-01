@@ -332,6 +332,15 @@ describe('independent Next step and no-response timeout', () => {
     expect(h.tables.flow_runs[0].status).toBe('completed');
   });
 
+  it('uses the template linked to the WhatsApp number when an unlinked copy is also approved', async () => {
+    h.tables.flow_nodes[0] = node('confirmation', 'send_template', { next_node_key: 'end', variables: {} });
+    const linked = { status: 'APPROVED', id: 'tpl', user_id: 'user', account_id: 'account', whatsapp_config_id: 'number', name: 'confirmation', language: 'en_US', body_text: 'Advance.', buttons: [{ type: 'URL', text: 'Pay now', url: 'https://payments.cashfree.com/{{1}}', url_purpose: 'payment' }] };
+    h.tables.message_templates = [{ ...linked, id: 'leftover', whatsapp_config_id: null, buttons: [] }, linked];
+    await startFlowForExternalEvent({ flow, contactId: 'contact', conversationId: 'conversation', initialVars: { payment_url: 'https://payments.cashfree.com/links/test', payment_url_suffix: 'links/test' } });
+    expect(h.templateParams[0].buttonParams).toEqual({ 0: 'links/test' });
+    expect(h.tables.flow_runs[0].status).toBe('completed');
+  });
+
   it('rejects a Razorpay CTA for a Cashfree collection even when an unapproved duplicate exists', async () => {
     h.tables.flow_nodes[0] = node('confirmation', 'send_template', { next_node_key: 'end', variables: {} });
     h.tables.message_templates = [{ status: 'APPROVED', id: 'tpl', user_id: 'user', account_id: 'account', name: 'confirmation', language: 'en_US', body_text: 'Advance.', buttons: [{ type: 'URL', text: 'Pay now', url: 'https://rzp.io/{{1}}', url_purpose: 'payment' }] }];

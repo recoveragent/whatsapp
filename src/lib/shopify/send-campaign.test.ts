@@ -40,8 +40,10 @@ function mockDb(templateRow: Record<string, unknown> | null) {
         return chain
       }
       if (table === 'message_templates') {
-        chain.maybeSingle.mockResolvedValue({ data: templateRow, error: null })
-        return chain
+        return Object.assign(chain, {
+          then: (resolve: (v: unknown) => unknown) =>
+            Promise.resolve({ data: templateRow ? [templateRow] : [], error: null }).then(resolve),
+        })
       }
       return chain
     }),

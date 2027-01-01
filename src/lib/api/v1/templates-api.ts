@@ -4,6 +4,7 @@ import { forbidden, notFound } from '@/lib/api/v1/respond';
 import { toPublicTemplateSummary } from '@/lib/api/v1/template-params';
 import { hasAnyScope } from '@/lib/api-keys/scopes';
 import type { ApiKeyContext } from '@/lib/auth/api-context';
+import { findApprovedTemplate } from '@/lib/whatsapp/pick-template-row';
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import type { MessageTemplate } from '@/types';
 
@@ -42,28 +43,8 @@ async function findApprovedTemplateRow(
   accountId: string,
   templateId: string,
 ): Promise<MessageTemplate | null> {
-  const byName = await db
-    .from('message_templates')
-    .select('*')
-    .eq('account_id', accountId)
-    .eq('name', templateId)
-    .eq('status', 'APPROVED')
-    .maybeSingle();
-
-  if (byName.data) {
-    return isMessageTemplate(byName.data) ? byName.data : null;
-  }
-
-  const byUuid = await db
-    .from('message_templates')
-    .select('*')
-    .eq('account_id', accountId)
-    .eq('id', templateId)
-    .eq('status', 'APPROVED')
-    .maybeSingle();
-
-  if (!byUuid.data) return null;
-  return isMessageTemplate(byUuid.data) ? byUuid.data : null;
+  const row = await findApprovedTemplate(db, accountId, templateId);
+  return isMessageTemplate(row) ? row : null;
 }
 
 export async function getApprovedTemplate(

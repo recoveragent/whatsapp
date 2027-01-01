@@ -1,3 +1,4 @@
+import { pickTemplateRow } from '@/lib/whatsapp/pick-template-row';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { engineSendTemplate } from '@/lib/automations/meta-send';
@@ -117,13 +118,13 @@ export async function sendShopifyCampaign(args: {
     context,
   );
 
-  const { data: templateRowRaw } = await db
+  const { data: templateRows } = await db
     .from('message_templates')
     .select('*')
     .eq('account_id', accountId)
     .eq('name', campaign.template_name)
-    .eq('language', campaign.template_language)
-    .maybeSingle();
+    .eq('language', campaign.template_language);
+  const templateRowRaw = pickTemplateRow<unknown>(templateRows);
   const templateRow =
     templateRowRaw && isMessageTemplate(templateRowRaw) ? templateRowRaw : null;
   const mediaHeader = isMediaHeaderType(templateRow?.header_type);
