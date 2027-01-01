@@ -10,6 +10,19 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('./generate', () => ({ generateReply: h.generateReply }));
+vi.mock('./product-delivery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./product-delivery')>()),
+  loadRecommendationStore: async () => ({
+    shopDomain: 'shop.example.com',
+    carouselEnabled: true,
+  }),
+}));
+vi.mock('./product-recommendations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./product-recommendations')>()),
+  resolveRecommendedProducts: async () => [
+    { shopify_product_id: 1, shopify_variant_id: 2, title: 'Rose Quartz' },
+  ],
+}));
 vi.mock('./knowledge', () => ({ retrieveKnowledge: h.retrieveKnowledge }));
 vi.mock('./shopify-context', () => ({
   retrieveShopifyContext: h.retrieveShopifyContext,
@@ -113,5 +126,48 @@ describe('generateAgentReply', () => {
 
     await expect(generateAgentReply(baseArgs)).rejects.toThrow('db down');
     expect(h.generateReply).not.toHaveBeenCalled();
+  });
+});
+
+describe('product cards and questions', () => {
+  const ask = (content: string) =>
+    generateAgentReply({
+      ...baseArgs,
+      messages: [{ role: 'user', content }],
+    });
+
+  beforeEach(() => {
+    h.generateReply.mockResolvedValue({
+      text: 'Are you single, or in a relationship?',
+      handoff: false,
+      usage: null,
+      quickReplies: ['Single', 'In a relationship'],
+    });
+  });
+
+  it('holds cards back while asking about a stated need', async () => {
+    const outcome = await ask('i want to improve my love life');
+    expect(outcome).toMatchObject({
+      reply: {
+        recommendedProducts: [],
+        hasProductCards: false,
+        quickReplies: ['Single', 'In a relationship'],
+      },
+    });
+  });
+
+  it('keeps cards when the customer asks to see products', async () => {
+    const outcome = await ask('show me something to improve my love life');
+    expect(outcome).toMatchObject({ reply: { hasProductCards: true } });
+  });
+
+  it('keeps cards when the reply asks nothing', async () => {
+    h.generateReply.mockResolvedValue({
+      text: 'These may suit you.',
+      handoff: false,
+      usage: null,
+    });
+    const outcome = await ask('i want to improve my love life');
+    expect(outcome).toMatchObject({ reply: { hasProductCards: true } });
   });
 });

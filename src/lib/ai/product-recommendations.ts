@@ -34,6 +34,15 @@ const PRODUCT_INTENT_PATTERN =
 const NEED_PATTERN =
   /\b(?:(?:improve|attract|increase|boost)\b.{0,40}\b(?:love|money|wealth|career|health|sleep|confidence|business|focus|marriage|relationship|peace)|(?:love|money|career|marriage|relationship|business|sleep|study|studies|job|stress|anxiety)\s+(?:life|problems?|issues?|troubles?)|(?:paise|paisa|pyaa?r|shaadi|naukri|padhai|neend|nazar|shanti|love|money|protection|health|job|career|business)\s+(?:ke\s+liye|ki\s+(?:dikkat|problem|pareshani))|(?:for|help\s+with)\s+(?:my\s+)?(?:love|money|wealth|protection|career|sleep|confidence|focus|stress))\b/i;
 
+/** Words that ask to see products, as opposed to describing a need. "Looking
+ * for" is left out on purpose: it is how people answer "what would you like?". */
+const EXPLICIT_PRODUCT_ASK =
+  /\b(?:show|recommend|suggest|suggestions?|buy|purchase|browse|catalog|catalogue|products?|dikhao|dikhaiye)\b/i;
+
+export function asksToSeeProducts(text: string): boolean {
+  return EXPLICIT_PRODUCT_ASK.test(text);
+}
+
 /** Stripped from catalog search — keep meaningful product/gift terms only. */
 const SEARCH_STOP_WORDS = new Set([
   'a',
