@@ -298,7 +298,12 @@ export function TemplateManager() {
         .not('name', 'ilike', 'auto\\_generated\\_%')
         .eq('account_id', id)
         .order('created_at', { ascending: false });
-      if (syncConfigId) templatesQuery = templatesQuery.eq('whatsapp_config_id', syncConfigId);
+      // Drafts pushed by a super admin have no number yet; list them too.
+      if (syncConfigId) {
+        templatesQuery = templatesQuery.or(
+          `whatsapp_config_id.eq.${syncConfigId},and(whatsapp_config_id.is.null,status.eq.DRAFT)`,
+        );
+      }
       const { data, error } = await templatesQuery;
       if (error) throw error;
       setTemplates(data || []);
