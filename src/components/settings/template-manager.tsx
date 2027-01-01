@@ -276,9 +276,22 @@ export function TemplateManager() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncConfigId]);
 
-  async function fetchTemplates(id: string) {
+  // The server checks Meta in the background; re-read our own rows while
+  // something is pending so an approval shows without a page refresh.
+  const hasPending = templates.some((template) => template.status === 'PENDING');
+  useEffect(() => {
+    if (!accountId || !hasPending) return;
+    const timer = setInterval(
+      () => void fetchTemplates(accountId, { silent: true }),
+      60_000,
+    );
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountId, syncConfigId, hasPending]);
+
+  async function fetchTemplates(id: string, { silent = false } = {}) {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       let templatesQuery = supabase
         .from('message_templates')
         .select('*')
@@ -291,9 +304,9 @@ export function TemplateManager() {
       setTemplates(data || []);
     } catch (err) {
       console.error('Failed to fetch templates:', err);
-      toast.error(t('toastLoadFailed'));
+      if (!silent) toast.error(t('toastLoadFailed'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 

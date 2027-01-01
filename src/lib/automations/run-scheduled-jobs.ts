@@ -15,6 +15,7 @@ import { syncInstagramConversations } from '@/lib/instagram/sync'
 import { checkInstagramComments } from '@/lib/instagram/comments'
 import { processCommentFlows } from '@/lib/instagram/comment-flows'
 import { maintainInstagramTokens } from '@/lib/instagram/token'
+import { pollPendingTemplateStatuses } from '@/lib/whatsapp/template-status-poll'
 
 export interface ScheduledAutomationJobsResult {
   processed: number
@@ -32,6 +33,7 @@ export interface ScheduledAutomationJobsResult {
   instagram_tokens: unknown
   shopify_segment_syncs: number
   shopify_customer_imports: number
+  template_status_updates: number
 }
 
 function settledValue<T>(
@@ -118,6 +120,7 @@ export async function runScheduledAutomationJobs(): Promise<ScheduledAutomationJ
     instagramTokensResult,
     shopifySegmentSyncsResult,
     shopifyCustomerImportsResult,
+    templateStatusResult,
   ] = await Promise.allSettled([
     pollGoogleSheetFlows(admin),
     pollLeadSources(admin),
@@ -132,6 +135,7 @@ export async function runScheduledAutomationJobs(): Promise<ScheduledAutomationJ
     maintainInstagramTokens(admin),
     refreshDueShopifySegments(admin),
     importDueShopifyCustomers(admin),
+    pollPendingTemplateStatuses(admin),
   ])
 
   return {
@@ -157,5 +161,6 @@ export async function runScheduledAutomationJobs(): Promise<ScheduledAutomationJ
     instagram_sync: settledValue(instagramSyncResult, 'instagram_sync', errors),
     instagram_comments: settledValue(instagramCommentsResult, 'instagram_comments', errors),
     instagram_tokens: settledValue(instagramTokensResult, 'instagram_tokens', errors),
+    template_status_updates: settledValue(templateStatusResult, 'template_status', errors) ?? 0,
   }
 }
