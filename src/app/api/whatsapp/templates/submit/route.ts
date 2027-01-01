@@ -69,14 +69,30 @@ async function upsertTemplateRow(
 ) {
   // Unique index is still (user_id, name, language), so onConflict
   // would miss a teammate's existing row. Look up by account instead.
-  const { data: existing, error: lookupErr } = await supabase
-    .from('message_templates')
-    .select('id')
-    .eq('account_id', row.account_id)
-    .eq('whatsapp_config_id', row.whatsapp_config_id ?? '')
-    .eq('name', row.name)
-    .eq('language', row.language)
-    .maybeSingle()
+  const sameTemplate = () =>
+    supabase
+      .from('message_templates')
+      .select('id')
+      .eq('account_id', row.account_id)
+      .eq('name', row.name)
+      .eq('language', row.language)
+
+  let { data: existing, error: lookupErr } = row.whatsapp_config_id
+    ? await sameTemplate()
+        .eq('whatsapp_config_id', row.whatsapp_config_id)
+        .maybeSingle()
+    : { data: null, error: null }
+
+  // A draft pushed by a super admin has no number yet. Submitting it
+  // takes over that row instead of adding a second copy beside it.
+  if (!existing && !lookupErr) {
+    ;({ data: existing, error: lookupErr } = await sameTemplate()
+      .is('whatsapp_config_id', null)
+      .eq('status', 'DRAFT')
+      .is('meta_template_id', null)
+      .limit(1)
+      .maybeSingle())
+  }
 
   if (lookupErr) {
     return { data: null, error: lookupErr }
