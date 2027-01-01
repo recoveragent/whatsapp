@@ -167,6 +167,30 @@ interface WhatsAppWebhookEntry {
   }>
 }
 
+// Long enough not to trip on a slow query, short enough to answer Meta
+// well inside its delivery timeout.
+const DATABASE_CHECK_TIMEOUT_MS = 5000
+
+/**
+ * Can the database API answer right now? Processing happens after the 200,
+ * so acknowledging while it is down loses the message: Meta only redelivers
+ * (for up to 7 days) what we did not acknowledge.
+ */
+async function isDatabaseReachable(): Promise<boolean> {
+  try {
+    const { error } = await supabaseAdmin()
+      .from('whatsapp_config')
+      .select('id', { head: true })
+      .limit(1)
+      .abortSignal(AbortSignal.timeout(DATABASE_CHECK_TIMEOUT_MS))
+    if (error) console.error('[webhook] database check failed:', error)
+    return !error
+  } catch (error) {
+    console.error('[webhook] database check failed:', error)
+    return false
+  }
+}
+
 /** Store explicit opt-outs before acknowledging Meta, so failed writes are retried. */
 async function persistIncomingMarketingOptOuts(body: { entry?: WhatsAppWebhookEntry[] }) {
   for (const entry of body.entry ?? []) {
@@ -301,6 +325,11 @@ export async function POST(request: Request) {
     body = JSON.parse(rawBody)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  // Before the opt-out writes below, which have no time limit of their own.
+  if (!(await isDatabaseReachable())) {
+    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 })
   }
 
   try {
@@ -1110,8 +1139,17 @@ async function processMessage(
     conversationStatus: conversation.status,
     suppressInboxReopen: flowResult.suppress_inbox_reopen,
   })
+  // Redelivered webhooks can arrive out of order, so only move the 24-hour
+  // window forward — never back to an older message's time.
+  const { error: windowError } = await supabaseAdmin()
+    .from('conversations')
+    .update({ last_customer_message_at: customerMessageAt })
+    .eq('id', conversation.id)
+    .or(`last_customer_message_at.is.null,last_customer_message_at.lt."${customerMessageAt}"`)
+  if (windowError) {
+    console.error('Error updating customer message time:', windowError)
+  }
   const forkConvUpdate: Record<string, unknown> = {
-    last_customer_message_at: customerMessageAt,
     updated_at: new Date().toISOString(),
   }
   if (reopened) {

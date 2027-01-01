@@ -35,6 +35,10 @@ const h = vi.hoisted(() => ({
     storageUploadError: null as { message: string } | null,
     optOutRows: [] as Record<string, unknown>[],
     optOutError: false,
+    /** How the pre-acknowledgement database check behaves. */
+    databaseCheck: 'ok' as 'ok' | 'error' | 'throws',
+    /** `.or()` filters applied to conversation updates. */
+    conversationUpdateFilters: [] as string[],
   },
 }))
 
@@ -63,6 +67,14 @@ vi.mock('@supabase/supabase-js', () => ({
         case 'whatsapp_config':
           return {
             select: () => ({
+              limit: () => ({
+                abortSignal: () =>
+                  h.state.databaseCheck === 'throws'
+                    ? Promise.reject(new Error('timed out'))
+                    : Promise.resolve({
+                        error: h.state.databaseCheck === 'error' ? { message: '504' } : null,
+                      }),
+              }),
               eq: () => {
                 const response = Promise.resolve({
                   data: [{ id: 'config-1', account_id: 'acc-1', user_id: 'user-1', access_token: 'enc', status: 'connected', mirror_inbound_media: h.state.mirrorInboundMedia }],
@@ -88,7 +100,13 @@ vi.mock('@supabase/supabase-js', () => ({
             update: (payload: Record<string, unknown>) => {
               h.state.conversationUpdates.push(payload)
               return {
-                eq: () => Promise.resolve({ error: null }),
+                eq: () =>
+                  Object.assign(Promise.resolve({ error: null }), {
+                    or: (filter: string) => {
+                      h.state.conversationUpdateFilters.push(filter)
+                      return Promise.resolve({ error: null })
+                    },
+                  }),
               }
             },
           }
@@ -315,6 +333,8 @@ beforeEach(() => {
   h.state.storageUploadError = null
   h.state.optOutRows = []
   h.state.optOutError = false
+  h.state.databaseCheck = 'ok'
+  h.state.conversationUpdateFilters = []
   mockGetMediaUrl.mockResolvedValue({
     url: 'https://lookaside.fbsbx.com/whatsapp/abc',
     mimeType: 'image/jpeg',
@@ -335,6 +355,28 @@ beforeEach(() => {
         resolve({ matched: 0 })
       }, 0)
     })
+  })
+})
+
+describe('inbound webhook: database outage', () => {
+  it.each(['error', 'throws'] as const)(
+    'asks Meta to retry and processes nothing when the database check %s',
+    async (failure) => {
+      h.state.databaseCheck = failure
+      const res = await POST(inboundRequest()) as unknown as { init?: { status?: number } }
+      expect(res.init?.status).toBe(503)
+      expect(h.state.afterCallbacks).toHaveLength(0)
+    },
+  )
+
+  it('only moves the customer message time forward', async () => {
+    await runWebhook()
+    expect(h.state.conversationUpdates).toContainEqual({
+      last_customer_message_at: '2023-11-14T22:13:20.000Z',
+    })
+    expect(h.state.conversationUpdateFilters).toEqual([
+      'last_customer_message_at.is.null,last_customer_message_at.lt."2023-11-14T22:13:20.000Z"',
+    ])
   })
 })
 
